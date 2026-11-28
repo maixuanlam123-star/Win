@@ -251,6 +251,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <section class="card" id="imp">
 <div class="bar1">
 <label class="btn primary" id="pick">Chọn ảnh<input type="file" id="img" accept="image/*" multiple hidden></label>
+<button type="button" class="btn" id="pastebtn">Dán ảnh</button>
 <span class="or pc-only">hoặc <kbd>Ctrl</kbd>+<kbd>V</kbd> / kéo thả ảnh</span><span class="or touch-only">chọn ảnh chụp màn hình trong máy</span>
 <span class="sep" aria-hidden="true"></span>
 <form id="manual" class="row" style="gap:6px">
@@ -318,7 +319,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">28/11 · v</div>
+<div class="setlab">Phiên bản</div><div class="ver">29/11 · a</div>
 </div>
 </details></section>
 </div></main>
@@ -976,10 +977,22 @@ $('#preview').addEventListener('click',async e=>{
 });
 $('#img').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';processFiles(f)});
 document.addEventListener('paste',e=>{
-  const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'))return;
-  const f=[...(e.clipboardData&&e.clipboardData.items||[])].filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
-  if(f.length){e.preventDefault();processFiles(f)}
+  const cd=e.clipboardData,t=e.target,inField=t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA');
+  let f=[...(cd&&cd.items||[])].filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
+  if(!f.length&&cd&&cd.files)f=[...cd.files].filter(x=>x.type.startsWith('image/'));
+  if(f.length){e.preventDefault();processFiles(f);return}
+  if(!inField)status('Bộ nhớ tạm chưa có ảnh. Chụp màn hình (PrtSc hoặc Win+Shift+S), chọn vùng cần chụp, rồi bấm Ctrl+V lại.',true);
 });
+// nút "Dán ảnh": đọc thẳng bộ nhớ tạm (dùng khi Ctrl+V không ăn)
+(()=>{const b=$('#pastebtn');if(!b)return;
+  if(!(navigator.clipboard&&navigator.clipboard.read)){b.hidden=true;return}
+  b.addEventListener('click',async()=>{
+    try{const items=await navigator.clipboard.read(),f=[];
+      for(const it of items){const ty=it.types.find(x=>x.startsWith('image/'));if(ty){const bl=await it.getType(ty);f.push(new File([bl],'dan-anh.png',{type:ty}))}}
+      if(f.length)processFiles(f);else status('Bộ nhớ tạm chưa có ảnh. Chụp màn hình (PrtSc hoặc Win+Shift+S), chọn vùng cần chụp, rồi bấm lại.',true);
+    }catch(err){status('Trình duyệt chưa cho đọc bộ nhớ tạm. Bấm "Cho phép" khi được hỏi, hoặc bấm vào trang rồi Ctrl+V.',true)}
+  });
+})();
 const zone=$('#imp');
 ['dragover','dragenter'].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();zone.classList.add('drop')}));
 ['dragleave','drop'].forEach(ev=>zone.addEventListener(ev,()=>zone.classList.remove('drop')));
