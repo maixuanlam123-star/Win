@@ -294,6 +294,11 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 .mb .mt{background:#16110d;color:#f2c14e}.mb .mx{background:#fff;color:#1d1712}
 .lt{display:inline-block;font-size:10.5px;font-weight:700;border-radius:99px;padding:1px 7px;vertical-align:1px}
 .lt.g{background:var(--line);color:var(--mute)}.lt.ok{background:light-dark(#dff3e4,#16351f);color:light-dark(#1d6b35,#7fd69a)}.lt.bad{background:light-dark(#fde2e1,#4a1716);color:light-dark(#b3261e,#ff8a80)}
+
+.hc2{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:1px 7px;vertical-align:1px}
+.hc2.tt{background:#16110d;color:#f2c14e}.hc2.tx{background:#fff;color:#1d1712;box-shadow:inset 0 0 0 1.5px #1d1712}.hc2.na{background:var(--line);color:var(--mute)}
+.bt2{color:var(--mute);font-size:10.5px}
+.rc2 .nxt{position:relative;margin-top:10px}.rc2 .nxt::after{content:'theo cầu';position:absolute;top:-14px;left:0;right:0;text-align:center;font-size:10px;color:var(--mute);font-weight:600}
 </style></head><body>
 <header class="band"><div class="wrap">
 <h1>Sổ dữ liệu xúc xắc</h1>
@@ -372,7 +377,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">30/11 · a</div>
+<div class="setlab">Phiên bản</div><div class="ver">30/11 · c</div>
 </div>
 </details></section>
 </div></main>
@@ -858,8 +863,9 @@ function renderRun(all){
     const hv=n?(cont!==sw?(sw>cont?1-ls:ls):(c[2]?1-ls:ls)):null;
     const z=n?Math.abs(T-X)/Math.sqrt(n):0,maj=T>X?1:0;
     const tag=!n?'':n<30?`<span class="lt g">ít dữ liệu – chưa nói lên gì</span>`:z<3?`<span class="lt g">chưa lệch rõ – có thể do may rủi</span>`:maj===v?`<span class="lt ok">lịch sử ủng hộ ${v?'Tài':'Xỉu'} (lệch rõ)</span>`:`<span class="lt bad">lịch sử ngược: nghiêng ${maj?'Tài':'Xỉu'} rõ</span>`;
-    const hist=n?`sau cầu này đã gặp ${n} lần <span class="mb"><i class="mt" style="flex:${T||.0001}">${T?'T '+T:''}</i><i class="mx" style="flex:${X||.0001}">${X?'X '+X:''}</i></span> ${tag}`:'<b class="neverr">chưa từng gặp cầu này trong lịch sử</b>';
-    return `<div class="rc2"><div class="nm2">Cầu ${S.key.split('-').some(x=>x.length>1)?S.key:S.key.split('-').join('')}</div><div class="arrow">→</div>${nx(v)}${strip(R.now.runs.slice(1).slice(-K),v,R.now.runs[R.now.runs.length-1].n+' · đủ','tiếp theo')}<div class="ev2">${hist}${S.n?`<br>quy tắc đổi bên ở kiểu cầu này đúng ${(S.h/S.n*100).toFixed(0)}% / ${S.n} lần`:''}</div></div>`}).join('')||'<p class="prnone">Chưa đủ chuỗi để tra.</p>';
+    const hp=n&&T!==X?(T>X?1:0):null,hc=hp==null?`<span class="hc2 na">${n?'Hoà':'Chưa có'}</span>`:`<span class="hc2 ${hp?'tt':'tx'}">${hp?'TÀI':'XỈU'}</span>`;
+    const hist=n?`<b>Theo lịch sử →</b> ${hc} <span class="mb"><i class="mt" style="flex:${T||.0001}">${T?'T '+T:''}</i><i class="mx" style="flex:${X||.0001}">${X?'X '+X:''}</i></span> ${tag}`:`<b>Theo lịch sử →</b> ${hc} <b class="neverr">chưa từng gặp cầu này</b>`;
+    return `<div class="rc2"><div class="nm2">Cầu ${S.key.split('-').some(x=>x.length>1)?S.key:S.key.split('-').join('')}</div><div class="arrow">→</div>${nx(v)}${strip(R.now.runs.slice(1).slice(-K),v,R.now.runs[R.now.runs.length-1].n+' · đủ','tiếp theo')}<div class="ev2">${hist}${S.n?`<br><span class="bt2">Đặt theo lịch sử như vậy, trước giờ thắng ${(S.h/S.n*100).toFixed(0)}% (${S.h}/${S.n} lần)</span>`:''}</div></div>`}).join('')||'<p class="prnone">Chưa đủ chuỗi để tra.</p>';
   const st=R.now.st,rows=[];
   if(st){
     if(st.a>=4){rows.push(`<div class="rc2"><div class="nm2">Bệt ${st.s?'Tài':'Xỉu'} (${st.a})</div><div class="arrow">→</div>${nx(st.s)}${strip(R.now.runs.slice(-1),st.s,st.a,'')}<div class="ev2">${R.bet[1]?`theo bệt trước đây đúng ${(R.bet[0]/R.bet[1]*100).toFixed(0)}% / ${R.bet[1]} lần`:''}</div></div>`)}
