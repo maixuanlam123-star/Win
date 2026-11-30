@@ -299,9 +299,15 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 .hc2.tt{background:#16110d;color:#f2c14e}.hc2.tx{background:#fff;color:#1d1712;box-shadow:inset 0 0 0 1.5px #1d1712}.hc2.na{background:var(--line);color:var(--mute)}
 .bt2{color:var(--mute);font-size:10.5px}
 .rc2 .nxt{position:relative;margin-top:10px}.rc2 .nxt::after{content:'theo cầu';position:absolute;top:-14px;left:0;right:0;text-align:center;font-size:10px;color:var(--mute);font-weight:600}
+
+.khotabs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.kt{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 16px;border-radius:12px;border:1.5px solid rgba(255,240,215,.35);background:rgba(255,255,255,.06);color:#f3e9d8;font:inherit;font-weight:800;font-size:15px;cursor:pointer;min-height:0;line-height:1.2}
+.kt small{font-size:11px;font-weight:600;color:rgba(243,233,216,.7)}
+.kt.on{background:#f2c14e;color:#16110d;border-color:#f2c14e}.kt.on small{color:#4a3a1a}
 </style></head><body>
 <header class="band"><div class="wrap">
 <h1>Sổ dữ liệu xúc xắc</h1>
+<div id="khotabs" class="khotabs" role="tablist" aria-label="Kho dữ liệu"></div>
 
 </div></header>
 
@@ -377,7 +383,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">30/11 · c</div>
+<div class="setlab">Phiên bản</div><div class="ver">30/11 · d</div>
 </div>
 </details></section>
 </div></main>
@@ -573,7 +579,8 @@ const sum=d=>d[0]+d[1]+d[2];
 const tx=t=>t>=11?'Tài':'Xỉu';
 const chips=d=>d.map((x,i)=>`<span class="die ${COL[i]}">${esc(x)}</span>`).join('');
 const SEED={2708624:[2,2,5],2708625:[3,3,1],2708626:[1,5,4],2708627:[5,1,5],2708628:[6,3,3],2708629:[3,6,4],2708630:[3,6,5],2708631:[2,5,3],2708632:[6,3,3],2708633:[6,5,1],2708634:[4,4,1],2708635:[4,5,5],2708636:[6,4,5],2708637:[2,5,3],2708638:[3,4,4],2708639:[1,4,4],2708640:[5,4,3],2708641:[4,1,5],2708642:[4,2,2],2708643:[2,5,5],2708644:[3,2,1],2708645:[6,2,4],2708646:[2,3,6],2708647:[6,1,6]};
-const LS='xucxac.rolls.v1';
+const KHO_KEY='xucxac.kho',KHO=(()=>{try{return localStorage.getItem(KHO_KEY)==='2'?2:1}catch(e){return 1}})(),KS=KHO===2?'.k2':'';
+const LS='xucxac.rolls.v1'+KS,LS_OF=k=>'xucxac.rolls.v1'+(k===2?'.k2':'');
 let store=new Map(),mode='local',db=null,downloads=null,canWrite=true,loaded=false,cur=null,queue=[],busy=false;
 
 const opts=[1,2,3,4,5,6].map(n=>`<option>${n}</option>`).join('');
@@ -583,14 +590,16 @@ function sorted(){return [...store.entries()].sort((a,b)=>a[0]-b[0])}
 
 /* ---------- Google Sheet ---------- */
 const WEB_APP_URL='https://script.google.com/macros/s/AKfycbyYGbIrja5i5tqrHFTJuO3ZJT2yLdRUW0lC5Z5aRy7kHZdti2RP5g1-nEzjInJXqgMl4w/exec'; // link Web App Google Apps Script (kết thúc bằng /exec)
-const PW_KEY='xucxac.sheetpw.v1',PEND_KEY='xucxac.pending.v1',INIT_KEY='xucxac.sheetinit.v1';
+const PW_KEY='xucxac.sheetpw.v1',PEND_KEY='xucxac.pending.v1'+KS,INIT_KEY='xucxac.sheetinit.v1'+KS;
+let khoOK=KHO===1;
+async function ensureKho(){if(khoOK)return;const j=await api({action:'rev'});if(j.kho!==KHO){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}khoOK=true}
 let sheetOn=false,pend={put:{},del:[]},syncing=false,lastSync=null,sheetErr='',lastPull=0,pullAgain=false,lastRev=null,oldServer=false,polling=false;
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 function pendLoad(){try{const o=JSON.parse(lsGet(PEND_KEY)||'null');if(o&&o.put&&Array.isArray(o.del))pend=o}catch(e){}}
 function pendSave(){lsSet(PEND_KEY,JSON.stringify(pend))}
 const pendN=()=>Object.keys(pend.put).length+pend.del.length;
 async function api(body){
-  const r=await fetch(WEB_APP_URL,{method:'POST',body:JSON.stringify(Object.assign({},body,{key:lsGet(PW_KEY)||''}))});
+  const r=await fetch(WEB_APP_URL,{method:'POST',body:JSON.stringify(Object.assign({},body,{key:lsGet(PW_KEY)||'',kho:KHO}))});
   if(!r.ok)throw new Error('máy chủ trả lỗi '+r.status);
   let j;try{j=await r.json()}catch(e){throw new Error('máy chủ trả dữ liệu lạ, kiểm tra lại quyền truy cập Web App')}
   if(!j.ok){const e=new Error(j.error||'lỗi máy chủ');e.auth=/mật khẩu/i.test(j.error||'');throw e}
@@ -601,6 +610,7 @@ async function flushSheet(){
   syncing=true;renderSync();
   const put=Object.entries(pend.put).map(([p,d])=>[Number(p),...d]),del=pend.del.slice();
   try{
+    await ensureKho();
     if(put.length){const j=await api({action:'save',rows:put});if(j.rev!=null)lastRev=j.rev}
     if(del.length){const j=await api({action:'delete',ps:del});if(j.rev!=null)lastRev=j.rev}
     put.forEach(([p,a,b,c])=>{const v=pend.put[p];if(v&&v.join()===[a,b,c].join())delete pend.put[p]});
@@ -614,6 +624,7 @@ async function pullSheet(){
   if(syncing){pullAgain=true;return}
   syncing=true;renderSync();lastPull=Date.now();
   try{
+    await ensureKho();
     const j=await api({action:'list'}),m=new Map();if(j.rev!=null)lastRev=j.rev;
     j.rows.forEach(([p,a,b,c])=>{const d=[a,b,c];if(Number.isInteger(p)&&okD(d))m.set(p,d)});
     const first=lsGet(INIT_KEY)!=='1';
@@ -642,7 +653,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='pwf')return;e.preventDe
 document.addEventListener('click',e=>{if(e.target.id==='syncnow'){sheetErr='';pullSheet()}else if(e.target.id==='logout'){lsSet(PW_KEY,null);sheetOn=false;renderSync()}});
 // Kiểm tra dữ liệu mới từ máy khác: hỏi số hiệu thay đổi (rất nhẹ) mỗi 5 giây khi app đang mở
 async function pollSheet(){
-  if(!sheetOn||syncing||polling||document.visibilityState!=='visible'||pendN())return;
+  if(!sheetOn||syncing||polling||document.visibilityState!=='visible'||pendN()||(!khoOK&&sheetErr))return;
   if(oldServer){if(Date.now()-lastPull>20000)pullSheet();return}
   polling=true;
   try{const j=await api({action:'rev'});if(j.rev!==lastRev)pullSheet()}
@@ -658,7 +669,7 @@ setInterval(()=>{if(sheetOn&&pendN()&&!syncing)flushSheet()},60000);
 /* ---------- storage ---------- */
 function lsLoad(){
   let o=null;try{o=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
-  if(!o)o=WEB_APP_URL?{}:SEED;
+  if(!o)o=(WEB_APP_URL||KHO===2)?{}:SEED;
   store=new Map();for(const k in o){const p=Number(k);if(Number.isInteger(p)&&okD(o[k]))store.set(p,o[k].slice())}
 }
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify(Object.fromEntries(store)));return true}catch(e){return false}}
@@ -667,7 +678,7 @@ async function writeRolls(put,dels){
     const ch=new Map();
     const touch=p=>{const k=Math.floor(p/1000);if(!ch.has(k)){const m={};for(const [q,d] of store)if(Math.floor(q/1000)===k)m[q]=d;ch.set(k,m)}return ch.get(k)};
     put.forEach(([p,d])=>{touch(p)[p]=d});dels.forEach(p=>{delete touch(p)[p]});
-    for(const [k,m] of ch)await db.collection('rolls').doc('c'+k).set({r:m});
+    for(const [k,m] of ch)await db.collection(KHO===2?'rolls2':'rolls').doc('c'+k).set({r:m});
   }
   put.forEach(([p,d])=>store.set(p,d.slice()));dels.forEach(p=>store.delete(p));
   if(mode==='local'&&!lsSave())throw new Error('trình duyệt không cho lưu dữ liệu');
@@ -687,6 +698,7 @@ function render(){
     const e=n/6,chi=n?c.reduce((s,o)=>s+(o-e)**2/e,0):0;
     return `<div><strong style="color:${CV[i]}">Xí ngầu ${i+1}</strong>${c.map((o,f)=>{const pc=n?o/n*100:0;return `<div class="bar"><span>${f+1}</span><div class="track"><div class="fill" style="width:${pc.toFixed(1)}%;background:${CV[i]}"></div></div><span class="num">${o} · ${pc.toFixed(1)}%</span></div>`}).join('')}<div class="chi">χ² = ${chi.toFixed(2)}</div></div>`}).join('');
   renderBT(all);
+  if(window.khoDraw)window.khoDraw();
 }
 
 /* ---------- compact history ---------- */
@@ -1115,7 +1127,7 @@ $('#copy').addEventListener('click',async()=>{
   catch(e){hmsg('Không sao chép được. Hãy dùng nút "Lưu file CSV".',true)}
 });
 $('#dl').addEventListener('click',async()=>{
-  const data='﻿'+csv(),name=`xuc-xac-${new Date().toISOString().slice(0,10)}.csv`;
+  const data='﻿'+csv(),name=`xuc-xac-kho${KHO}-${new Date().toISOString().slice(0,10)}.csv`;
   if(downloads){try{await downloads.save({filename:name,data});hmsg(`Đã lưu file ${name}.`)}catch(e){}return}
   // Chrome/Edge trên máy tính: hỏi chỗ lưu
   if(window.showSaveFilePicker){
@@ -1180,13 +1192,23 @@ else (async()=>{
   mode='db';db=d;
   $('#mode').textContent='Dữ liệu lưu trên claude.ai, mở ở máy nào cũng thấy.';
   const t=setTimeout(()=>{if(!loaded)$('#sum').textContent='Chưa tải được dữ liệu, đang thử lại…'},10000);
-  db.collection('rolls').onSnapshot(snap=>{
+  db.collection(KHO===2?'rolls2':'rolls').onSnapshot(snap=>{
     const m=new Map();
     snap.docs.forEach(doc=>{const r=(doc.data()||{}).r||{};for(const k in r){const p=Number(k),v=r[k];if(Number.isInteger(p)&&okD(v))m.set(p,v.slice())}});
     store=m;
     if(!snap.metadata.fromCache){loaded=true;clearTimeout(t)}
     render();renderPreview();
   },()=>{clearTimeout(t);loaded=true;$('#sum').textContent='Mất kết nối với nơi lưu trữ.';render()});
+})();
+
+/* ---------- Kho dữ liệu: 2 tab ---------- */
+(()=>{const el=$('#khotabs');if(!el)return;
+  const cnt=k=>{if(k===KHO)return store.size;try{const o=JSON.parse(localStorage.getItem(LS_OF(k))||'null');return o?Object.keys(o).length:0}catch(e){return 0}};
+  const draw=()=>{el.innerHTML=[1,2].map(k=>`<button type="button" class="kt${k===KHO?' on':''}" data-kho="${k}" aria-pressed="${k===KHO}">Kho ${k}<small>${mode==='db'&&k!==KHO?'':cnt(k).toLocaleString('vi-VN')+' phiên'}</small></button>`).join('')};
+  window.khoDraw=draw;draw();
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-kho]');if(!b)return;const k=Number(b.dataset.kho);if(k===KHO)return;
+    if(cur||queue.length){status('Đang có ảnh chờ lưu – lưu hoặc huỷ trước khi đổi kho.',true);return}
+    try{localStorage.setItem(KHO_KEY,String(k))}catch(x){}location.reload()});
 })();
 }
 </script>
