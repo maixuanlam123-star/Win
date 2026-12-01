@@ -319,6 +319,43 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 .sgn{font-size:13px;font-weight:700}.sgn small{display:block;font-weight:500;font-size:11px;color:var(--mute)}
 .sgr .lt{white-space:nowrap}
 @media(max-width:480px){.sgr{grid-template-columns:minmax(0,1fr) auto}.sgr .lt{grid-column:1/-1;justify-self:start}.sgbig{font-size:24px;padding:5px 14px}.sgl{grid-template-columns:minmax(0,1fr)}}
+.tlc{padding:12px 14px;background:linear-gradient(135deg,#6b4a22,#4a2e14);border-color:#6b4a22}.tlc .fig{margin:0;background:transparent;height:auto}.tlc .ptinfo{color:#f3e9d8}
+
+/* ---- màn hình máy tính: gói gọn trong 1 trang ---- */
+@media (min-width:1100px){
+  header.band{padding-top:12px;padding-bottom:12px}
+  header.band .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px}
+  header.band h1{font-size:26px}header.band .sub{font-size:13px;flex-basis:100%;order:3;margin:0!important}
+  header.band .khotabs{margin-top:0}.kt{padding:4px 14px;flex-direction:row;align-items:baseline;gap:8px;font-size:14px}
+  main.band{padding-top:12px}
+  main .card{margin-bottom:10px}
+  #imp{padding:8px 12px}
+  .tlc{padding:8px 10px}
+  .sigc{padding:8px 14px}.sigc summary h2{font-size:15px}.sigc details>summary{margin-bottom:4px}
+  #sig{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;align-items:start}
+  .sgtop{grid-template-columns:auto minmax(0,1fr);gap:12px;border-bottom:0;padding:0}
+  .sgbig{font-size:22px;padding:4px 14px}.sgconf{font-size:11px}.sgvl{font-size:12px}.sgbar{height:16px}.sgbar i{line-height:16px}
+  .sgvote .bt2{font-size:11px;line-height:1.3}
+  .sgl{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:16px;border-left:2px solid var(--ink);padding-left:14px}
+  .sgr{padding:3px 0}.sgn{font-size:12px}.sgn small{font-size:10.5px}
+  .trio>.card{padding:10px 14px}
+  .trio h2{font-size:15px}.trio .fold summary{margin-bottom:6px}
+  .run-desc{display:none}
+}
+
+.row2{display:block}
+@media (min-width:1100px){
+  .row2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px;margin-bottom:10px;align-items:stretch}
+  .row2>.card{margin-bottom:0}.row2 .tlc{align-self:start}
+  .row2 #sig{grid-template-columns:minmax(0,1fr);gap:8px}
+  .row2 .sgtop{grid-template-columns:auto minmax(0,1fr)}
+  .row2 .sgl{grid-template-columns:repeat(2,minmax(0,1fr));border-left:0;padding-left:0;border-top:2px solid var(--ink);column-gap:14px}
+  .row2 .sgr{grid-template-columns:minmax(0,1fr) auto;gap:2px 6px}.row2 .sgr .lt{grid-column:1/-1;justify-self:start;font-size:10px;padding:0 6px}
+  .row2 .sgn small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+
+@media (min-width:1280px){.duo.trio.quad{grid-template-columns:repeat(4,minmax(0,1fr))}.duo.trio.quad>.avgc{grid-column:auto}}
+@media (min-width:821px) and (max-width:1279px){.duo.trio.quad>.avgc{grid-column:auto}}
 </style></head><body>
 <header class="band"><div class="wrap">
 <h1>Sổ dữ liệu xúc xắc</h1>
@@ -345,16 +382,24 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 
 
 
+<div class="row2">
+<section class="card tlc">
+<div class="fig bd"><svg id="bead" role="img" aria-label="Bảng cầu Tài/Xỉu các phiên gần nhất"></svg></div>
+<div id="beadinfo" class="ptinfo" aria-live="polite"></div>
+</section>
 <section class="card fold sigc"><details data-k="sig" open><summary><h2>Tổng hợp dự đoán</h2></summary>
 <div id="sig"></div>
 </details></section>
-<div class="duo trio">
-<section class="card fold"><details data-k="run" open><summary><h2>Cầu theo chuỗi (1-2-3, 3-2-1, 1-1, 2-2, bệt…)</h2></summary>
+</div>
+<div class="duo trio quad">
+<section class="card fold"><details data-k="run" open><summary><h2>Cầu theo chuỗi</h2></summary>
 <div class="runline" id="runline"></div>
 <h3 class="h3">Cầu chuỗi đang chạy</h3>
-<p class="ev2" style="margin:0 0 4px">Theo cầu: chuỗi đang chạy đã đủ độ dài thì con tiếp theo đổi bên.</p>
+<p class="ev2 run-desc" style="margin:0 0 4px">Theo cầu: chuỗi đang chạy đã đủ độ dài thì con tiếp theo đổi bên.</p>
 <div id="runseq"></div>
-<h3 class="h3">Cầu lặp đang khớp</h3>
+</details></section>
+<section class="card fold"><details data-k="cyc" open><summary><h2>Cầu lặp đang khớp (1-2-3, 3-2-1, 1-1, 2-2, bệt…)</h2></summary>
+<div class="runline" id="runline2" aria-hidden="true"></div>
 <div id="runnow"></div>
 <details class="allcyc"><summary>Bảng tất cả các cầu</summary><div class="scroll"><table><thead><tr><th>Cầu</th><th class="num">Số lần khớp</th><th class="num">Theo cầu đúng</th><th>Đánh giá</th></tr></thead><tbody id="runall"></tbody></table></div></details>
 </details></section>
@@ -401,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">01/12 · b</div>
+<div class="setlab">Phiên bản</div><div class="ver">01/12 · j</div>
 </div>
 </details></section>
 </div></main>
@@ -755,7 +800,7 @@ function renderHist(all){
   $('#hcount').textContent=`Đang hiện ${Math.min(shown,rev.length).toLocaleString('vi-VN')} / ${rev.length.toLocaleString('vi-VN')} phiên gần nhất`;
   const sb=$('#selbar');
   if(selP!==null&&store.has(selP)){const d=store.get(selP),t=sum(d);sb.innerHTML=`<span>Phiên <strong>#${esc(selP)}</strong></span><span>${chips(d)}</span><span class="tag ${t>=11?'tai':'xiu'}">${t} · ${tx(t)}</span><button class="x" id="unsel">Bỏ chọn</button>`}else{sb.innerHTML='';selP=null}
-  drawLine();showInfo();
+  drawLine();drawBead();showInfo();
 }
 const line=$('#tline');
 function drawLine(){
@@ -771,20 +816,42 @@ function drawLine(){
   pts.forEach(([p,d],i)=>{const t=sum(d),tai=t>=11,on=p===selP;s+=`<g data-p="${esc(p)}"><circle cx="${x(i)}" cy="${y(t)}" r="${r+8}" fill="transparent"/>${on?`<circle cx="${x(i)}" cy="${y(t)}" r="${r+5}" fill="none" stroke="#fff" stroke-width="3"/>`:''}<title>#${esc(p)}: ${esc(d.join('-'))} = ${t}</title><circle cx="${x(i)}" cy="${y(t)}" r="${r}" fill="${tai?'#2a1a0c':'#c9c9c9'}" stroke="${tai?'#f2c14e':'#8a8a8a'}" stroke-width="2"/>${W>=520?`<text x="${x(i)}" y="${y(t)+4}" font-size="11" font-weight="800" text-anchor="middle" fill="${tai?'#f2c14e':'#333'}">${t}</text>`:''}</g>`});
   line.innerHTML=s;
 }
+const bead=$('#bead');
+function drawBead(){ // bảng cầu: mỗi cột là một chuỗi cùng bên, tối đa 6 ô, số trong ô là tổng điểm
+  const W=bead.clientWidth;if(!W)return;
+  const all=sorted();if(!all.length){bead.innerHTML='';bead.parentNode.style.height='';return}
+  const ROWS=6,r2=bead.closest('.row2'),sg=document.querySelector('.sigc'),side=r2&&getComputedStyle(r2).display==='grid'&&sg?sg.offsetHeight-20:0,cw=side?Math.floor((W-2)/22):W<520?34:W<900?40:42,rh=side?Math.round(cw*0.85):W<900?Math.round(cw*0.8):26,C=side?22:Math.max(6,Math.floor((W-2)/cw)),H=ROWS*rh+2;
+  bead.parentNode.style.height=H+'px';
+  const cols=[];let col=null,prev=null;
+  for(const [p,d] of all){const t=sum(d),tai=t>=11,gap=prev&&p!==prev+1;
+    if(!col||gap||tai!==col.tai||col.c.length>=ROWS){col={tai,c:[],gap:!!gap,cont:col&&!gap&&tai===col.tai};cols.push(col)}
+    col.c.push([p,d,t]);prev=p}
+  const vis=cols.slice(-C),ox=Math.round((W-C*cw)/2),r=Math.min(cw*0.36,rh*0.43),fs=Math.round(r*1.05);
+  let s=`<rect x="${ox+.5}" y=".5" width="${C*cw-1}" height="${H-1}" rx="10" fill="none" stroke="#e0a526" stroke-opacity=".9"/>`;
+  for(let i=1;i<C;i++)s+=`<line x1="${ox+i*cw}" x2="${ox+i*cw}" y1="1" y2="${H-1}" stroke="#e0a526" stroke-opacity=".55"/>`;
+  for(let j=1;j<ROWS;j++)s+=`<line x1="${ox}" x2="${ox+C*cw}" y1="${j*rh+1}" y2="${j*rh+1}" stroke="#e0a526" stroke-opacity=".55"/>`;
+  vis.forEach((c,i)=>{const cx=ox+i*cw+cw/2;
+    if(c.gap&&i)s+=`<line x1="${ox+i*cw}" x2="${ox+i*cw}" y1="1" y2="${H-1}" stroke="#fff3a6" stroke-width="2.5" stroke-dasharray="5 4"><title>Đợt mới (phiên không liền nhau)</title></line>`;
+    c.c.forEach(([p,d,t],j)=>{const cy=j*rh+rh/2+1,on=p===selP,tai=c.tai;
+      s+=`<g data-p="${esc(p)}"><rect x="${ox+i*cw}" y="${j*rh+1}" width="${cw}" height="${rh}" fill="transparent"/><title>#${esc(p)}: ${esc(d.join('-'))} = ${t}${c.cont&&!j?' (tiếp chuỗi cột trước)':''}</title>${on?`<circle cx="${cx}" cy="${cy}" r="${r+4}" fill="none" stroke="#fff" stroke-width="2.5"/>`:''}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${tai?'#1b120a':'#d6d6d6'}" stroke="${tai?'#f2c14e':'#9b9b9b'}" stroke-width="2"/><text x="${cx}" y="${cy+fs*0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${tai?'#f2c14e':'#2a2a2a'}">${t}</text></g>`})});
+  bead.innerHTML=s;
+}
+const beadRO=new ResizeObserver(()=>drawBead());beadRO.observe(bead);{const sg=document.querySelector('.sigc');if(sg)beadRO.observe(sg)}
 const lineRO=new ResizeObserver(drawLine);lineRO.observe(line);
 function showInfo(){
-  const el=$('#ptinfo'),d=selP!==null?store.get(selP):null;
-  if(!d){el.innerHTML='';return}
-  const t=sum(d);el.innerHTML=`<span class="lbl">#${esc(selP)}</span><span>${chips(d)}</span><span class="tag ${t>=11?'tai':'xiu'}">${t} · ${tx(t)}</span>`;
+  const els=[$('#ptinfo'),$('#beadinfo')],d=selP!==null?store.get(selP):null;
+  if(!d){els.forEach(el=>el.innerHTML='');return}
+  const t=sum(d);for(const el of els)el.innerHTML=`<span class="lbl">#${esc(selP)}</span><span>${chips(d)}</span><span class="tag ${t>=11?'tai':'xiu'}">${t} · ${tx(t)}</span>`;
 }
-line.addEventListener('click',e=>{
+const onPick=e=>{
   const g=e.target.closest('g[data-p]');if(!g)return;
   const p=Number(g.dataset.p);selP=p;
   const idx=sorted().length-1-sorted().findIndex(r=>r[0]===p);if(idx>=shown)shown=Math.ceil((idx+1)/60)*60;
   render();
   const c=document.querySelector(`.hc[data-p="${p}"]`);
   if(c){c.classList.remove('flash');void c.offsetWidth;c.classList.add('flash');c.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
-});
+};
+line.addEventListener('click',onPick);bead.addEventListener('click',onPick);
 $('#more').addEventListener('click',()=>{shown+=histMode==='mini'?300:60;render()});
 $('#less').addEventListener('click',()=>{shown=SHOW0;render();$('#hist').scrollIntoView({block:'start'})});
 $('#hmode').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;histMode=b.dataset.m;try{localStorage.setItem('xucxac.hist',histMode)}catch(x){}render()});
@@ -904,7 +971,8 @@ function renderRun(all){
   const nx=v=>v==null?'<span class="nxt na">Chưa rõ</span>':`<span class="nxt ${v?'t':'x'}">${v?'TÀI':'XỈU'}</span>`;
   if(!R.now||!R.now.runs.length){$('#runline').innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';$('#runnow').innerHTML='';$('#runall').innerHTML='';return}
   const rs=R.now.runs.slice(-10);
-  $('#runline').innerHTML=rs.map((r,i)=>{const last=i===rs.length-1,first=R.now.runs.length<=10&&i===0;return `<div class="rg${last?' cur':''}"><div class="bx">${Array.from({length:Math.min(r.n,8)},()=>r.s?'<b class="pt-t">T</b>':'<b class="pt-x">X</b>').join('')}${r.n>8?`<b>+${r.n-8}</b>`:''}</div><small>${first?'?':r.n}${last?' · đang chạy':''}</small></div>`}).join('');
+  const _rl=$('#runline');_rl.innerHTML=rs.map((r,i)=>{const last=i===rs.length-1,first=R.now.runs.length<=10&&i===0;return `<div class="rg${last?' cur':''}"><div class="bx">${Array.from({length:Math.min(r.n,8)},()=>r.s?'<b class="pt-t">T</b>':'<b class="pt-x">X</b>').join('')}${r.n>8?`<b>+${r.n-8}</b>`:''}</div><small>${first?'?':r.n}${last?' · đang chạy':''}</small></div>`}).join('');
+  {const r2=$('#runline2');if(r2)r2.innerHTML=_rl.innerHTML}
   const KS=[2,3,4,5,6],Q=runSeqAnalysis(all,KS),ls=Q.lastSide;
   $('#runseq').innerHTML=KS.map(K=>{const S=Q[K];if(!S.key)return '';const c=S.map.get(S.key)||[0,0],n=c[0]+c[1],T=ls?c[0]:c[1],X=ls?c[1]:c[0];
     // Theo cầu: dãy chuỗi lặp lại, chuỗi đang chạy đã đủ độ dài của nó → con tiếp theo đổi bên
@@ -970,10 +1038,10 @@ function renderSig(){
   const L=['runc','runh','cyc','bet','pat','avg','sum'].map(k=>SIG[k]).filter(Boolean);
   if(!L.length){el.innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';return}
   const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};if(x.n<30)return {t:`ít dữ liệu (${x.n} lần)`,c:'g',z:0};const z=(x.h/x.n-.5)/Math.sqrt(.25/x.n);
-    return {t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${z>=2?'hơn đoán bừa':z<=-2?'kém đoán bừa':'≈ đoán bừa'}`,c:z>=2?'ok':z<=-2?'bad':'g',z}};
+    return {t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${z>=3?'hơn đoán bừa':z<=-3?'kém đoán bừa':'≈ đoán bừa'}`,c:z>=3?'ok':z<=-3?'bad':'g',z}};
   let T=0,X=0,wT=0,wX=0,nRel=0;
   const rows=L.map(x=>{const r=rel(x);if(x.pick===1)T++;else if(x.pick===0)X++;
-    if(r.z>=2&&x.pick!=null){nRel++;if(x.pick)wT+=r.z;else wX+=r.z}
+    if(r.z>=3&&x.pick!=null){nRel++;if(x.pick)wT+=r.z;else wX+=r.z}
     const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}">${x.pick?'TÀI':'XỈU'}</span>`;
     return `<div class="sgr"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`}).join('');
   let fin,why;
@@ -1272,6 +1340,8 @@ else (async()=>{
     if(cur||queue.length){status('Đang có ảnh chờ lưu – lưu hoặc huỷ trước khi đổi kho.',true);return}
     try{localStorage.setItem(KHO_KEY,String(k))}catch(x){}location.reload()});
 })();
+
+
 }
 </script>
 </body></html>
