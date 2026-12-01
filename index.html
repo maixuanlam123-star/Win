@@ -446,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">01/12 · j</div>
+<div class="setlab">Phiên bản</div><div class="ver">01/12 · k</div>
 </div>
 </details></section>
 </div></main>
@@ -657,8 +657,8 @@ const sum=d=>d[0]+d[1]+d[2];
 const tx=t=>t>=11?'Tài':'Xỉu';
 const chips=d=>d.map((x,i)=>`<span class="die ${COL[i]}">${esc(x)}</span>`).join('');
 const SEED={2708624:[2,2,5],2708625:[3,3,1],2708626:[1,5,4],2708627:[5,1,5],2708628:[6,3,3],2708629:[3,6,4],2708630:[3,6,5],2708631:[2,5,3],2708632:[6,3,3],2708633:[6,5,1],2708634:[4,4,1],2708635:[4,5,5],2708636:[6,4,5],2708637:[2,5,3],2708638:[3,4,4],2708639:[1,4,4],2708640:[5,4,3],2708641:[4,1,5],2708642:[4,2,2],2708643:[2,5,5],2708644:[3,2,1],2708645:[6,2,4],2708646:[2,3,6],2708647:[6,1,6]};
-const KHO_KEY='xucxac.kho',KHO=(()=>{try{return localStorage.getItem(KHO_KEY)==='2'?2:1}catch(e){return 1}})(),KS=KHO===2?'.k2':'';
-const LS='xucxac.rolls.v1'+KS,LS_OF=k=>'xucxac.rolls.v1'+(k===2?'.k2':'');
+const KHO_KEY='xucxac.kho',LS_OF=k=>'xucxac.rolls.v1'+(k===2?'.k2':'');
+let KHO=(()=>{try{return localStorage.getItem(KHO_KEY)==='2'?2:1}catch(e){return 1}})(),KS=KHO===2?'.k2':'',LS=LS_OF(KHO),GEN=0;
 let store=new Map(),mode='local',db=null,downloads=null,canWrite=true,loaded=false,cur=null,queue=[],busy=false;
 
 const opts=[1,2,3,4,5,6].map(n=>`<option>${n}</option>`).join('');
@@ -668,7 +668,7 @@ function sorted(){return [...store.entries()].sort((a,b)=>a[0]-b[0])}
 
 /* ---------- Google Sheet ---------- */
 const WEB_APP_URL='https://script.google.com/macros/s/AKfycbyYGbIrja5i5tqrHFTJuO3ZJT2yLdRUW0lC5Z5aRy7kHZdti2RP5g1-nEzjInJXqgMl4w/exec'; // link Web App Google Apps Script (kết thúc bằng /exec)
-const PW_KEY='xucxac.sheetpw.v1',PEND_KEY='xucxac.pending.v1'+KS,INIT_KEY='xucxac.sheetinit.v1'+KS;
+const PW_KEY='xucxac.sheetpw.v1';let PEND_KEY='xucxac.pending.v1'+KS,INIT_KEY='xucxac.sheetinit.v1'+KS;
 let khoOK=KHO===1;
 async function ensureKho(){if(khoOK)return;const j=await api({action:'rev'});if(j.kho!==KHO){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}khoOK=true}
 let sheetOn=false,pend={put:{},del:[]},syncing=false,lastSync=null,sheetErr='',lastPull=0,pullAgain=false,lastRev=null,oldServer=false,polling=false;
@@ -686,24 +686,26 @@ async function api(body){
 async function flushSheet(){
   if(!sheetOn||syncing||!pendN())return;
   syncing=true;renderSync();
-  const put=Object.entries(pend.put).map(([p,d])=>[Number(p),...d]),del=pend.del.slice();
+  const g=GEN,P=pend,PK=PEND_KEY,put=Object.entries(P.put).map(([p,d])=>[Number(p),...d]),del=P.del.slice();
   try{
     await ensureKho();
-    if(put.length){const j=await api({action:'save',rows:put});if(j.rev!=null)lastRev=j.rev}
-    if(del.length){const j=await api({action:'delete',ps:del});if(j.rev!=null)lastRev=j.rev}
-    put.forEach(([p,a,b,c])=>{const v=pend.put[p];if(v&&v.join()===[a,b,c].join())delete pend.put[p]});
-    pend.del=pend.del.filter(p=>!del.includes(p));pendSave();lastSync=new Date();sheetErr='';
-  }catch(e){sheetErr=e instanceof TypeError?'mất kết nối, sẽ gửi lại sau':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
+    if(put.length){const j=await api({action:'save',rows:put});if(j.rev!=null&&g===GEN)lastRev=j.rev}
+    if(del.length){const j=await api({action:'delete',ps:del});if(j.rev!=null&&g===GEN)lastRev=j.rev}
+    put.forEach(([p,a,b,c])=>{const v=P.put[p];if(v&&v.join()===[a,b,c].join())delete P.put[p]});
+    P.del=P.del.filter(p=>!del.includes(p));lsSet(PK,JSON.stringify(P));if(g===GEN){lastSync=new Date();sheetErr=''}
+  }catch(e){if(g===GEN)sheetErr=e instanceof TypeError?'mất kết nối, sẽ gửi lại sau':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
   syncing=false;renderSync();
+  if(g!==GEN){if(pullAgain){pullAgain=false;pullSheet()}else flushSheet();return}
   if(pendN()&&!sheetErr)flushSheet();
 }
 async function pullSheet(){
   if(!sheetOn)return;
   if(syncing){pullAgain=true;return}
   syncing=true;renderSync();lastPull=Date.now();
-  const loadingMsg=!store.size;if(loadingMsg)status(`Đang tải dữ liệu Kho ${KHO} từ Google Sheet…`);
+  const g=GEN,loadingMsg=!store.size;if(loadingMsg)status(`Đang tải dữ liệu Kho ${KHO} từ Google Sheet…`);
   try{
     const j=await api({action:'list'}),m=new Map();
+    if(g!==GEN){syncing=false;pullAgain=false;pullSheet();return}
     if(j.kho!==KHO&&KHO===2){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}
     khoOK=true;if(j.rev!=null)lastRev=j.rev;
     j.rows.forEach(([p,a,b,c])=>{const d=[a,b,c];if(Number.isInteger(p)&&okD(d))m.set(p,d)});
@@ -715,7 +717,7 @@ async function pullSheet(){
     store=m;lsSave();pendSave();lsSet(INIT_KEY,'1');lastSync=new Date();sheetErr='';
     if(loadingMsg)status(`Đã tải ${m.size.toLocaleString('vi-VN')} phiên của Kho ${KHO}.`);
     render();if(cur)renderPreview();
-  }catch(e){sheetErr=e instanceof TypeError?'mất kết nối, đang dùng bản trên máy':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
+  }catch(e){if(g!==GEN){syncing=false;pullAgain=false;pullSheet();return}sheetErr=e instanceof TypeError?'mất kết nối, đang dùng bản trên máy':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
   syncing=false;renderSync();
   if(pullAgain){pullAgain=false;pullSheet();return}
   flushSheet();
@@ -737,7 +739,7 @@ async function pollSheet(){
   if(!sheetOn||syncing||polling||document.visibilityState!=='visible'||pendN()||(!khoOK&&sheetErr))return;
   if(oldServer){if(Date.now()-lastPull>20000)pullSheet();return}
   polling=true;
-  try{const j=await api({action:'rev'});if(j.rev!==lastRev)pullSheet()}
+  const g=GEN;try{const j=await api({action:'rev'});if(g===GEN&&j.rev!==lastRev)pullSheet()}
   catch(e){if(/Lệnh không hợp lệ/.test(e.message))oldServer=true}
   polling=false;
 }
@@ -1338,10 +1340,21 @@ else (async()=>{
   window.khoDraw=draw;draw();
   el.addEventListener('click',e=>{const b=e.target.closest('[data-kho]');if(!b)return;const k=Number(b.dataset.kho);if(k===KHO)return;
     if(cur||queue.length){status('Đang có ảnh chờ lưu – lưu hoặc huỷ trước khi đổi kho.',true);return}
-    try{localStorage.setItem(KHO_KEY,String(k))}catch(x){}location.reload()});
+    try{localStorage.setItem(KHO_KEY,String(k))}catch(x){}
+    if(mode==='db'){location.reload();return}
+    switchKho(k)});
 })();
 
 
+
+/* đổi kho tại chỗ: lấy ngay dữ liệu trên máy, đồng bộ Google ngầm phía sau */
+function switchKho(k){
+  KHO=k;KS=k===2?'.k2':'';LS=LS_OF(k);PEND_KEY='xucxac.pending.v1'+KS;INIT_KEY='xucxac.sheetinit.v1'+KS;
+  GEN++;khoOK=k===1;lastRev=null;lastSync=null;sheetErr='';selP=null;
+  pend={put:{},del:[]};pendLoad();lsLoad();
+  render();renderSync();
+  if(sheetOn){if(syncing)pullAgain=true;else pullSheet()}
+}
 }
 </script>
 </body></html>
