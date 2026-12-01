@@ -1150,7 +1150,7 @@ async function processFiles(files){
 }
 async function nextImage(){
   if(!queue.length){cur=null;renderPreview();return}
-  busy=true;const f=queue.shift();status('Đang đọc ảnh…');
+  busy=true;lastReadErr='';const f=queue.shift();status('Đang đọc ảnh…');
   try{
     const rows=await readImage(f);
     if(rows.length<2)throw new Error('quá ít cột');
@@ -1165,9 +1165,10 @@ async function nextImage(){
     const nu=rows.filter(r=>r.u.length).length,nt=rows.filter(r=>r.t==null).length;
     status(`Đọc được ${rows.length} phiên${nt?'':', tổng 3 viên đã khớp với đường tổng điểm'}${nu?`. ${nu} phiên có ô viền vàng cần xem lại`:''}${nt>rows.length/2?'. Không đọc được đường tổng điểm, hãy dán ảnh chụp đủ cả biểu đồ tổng, đúng kích thước gốc (không thu nhỏ) để app tự đối chiếu':''}.${queue.length?` Còn ${queue.length} ảnh chờ.`:''}`);
   }catch(e){
-    cur=null;status(`Không đọc được ảnh${e&&e.message?` (${e.message})`:''}. Hãy chụp lại bằng Win + Shift + S ở kích thước gốc, đủ cả biểu đồ tổng điểm và 3 đường xí ngầu.`,true);
+    cur=null;lastReadErr=(e&&e.message)||'lỗi';status(`Không đọc được ảnh${e&&e.message?` (${e.message})`:''}. Hãy chụp lại bằng Win + Shift + S ở kích thước gốc, đủ cả biểu đồ tổng điểm và 3 đường xí ngầu.`,true);
   }
   busy=false;renderPreview();
+  if(autoPending){autoPending=false;autoRun()}
   if(!cur&&queue.length)nextImage();
 }
 const verified=r=>r.edited||(r.t!=null&&r.t===sum(r.d)&&!r.u.length);
@@ -1198,6 +1199,43 @@ function renderPreview(){
 }
 $('#preview').addEventListener('change',e=>{const s=e.target.closest('select');if(!s||!cur)return;cur.rows[Number(s.dataset.k)].d[Number(s.dataset.i)]=Number(s.value);{const r=cur.rows[Number(s.dataset.k)];r.edited=true;r.u=[]}renderPreview()});
 $('#preview').addEventListener('keydown',e=>{if(e.target.id==='pvN'&&e.key==='Enter'){e.preventDefault();e.stopPropagation();$('#pvN_ok').click()}});
+
+/* ---------- Chế độ tự động (công cụ chụp gọi bằng phím F9) ----------
+   Kiểm tra chặt: số phiên phải liền mạch với dữ liệu đã lưu của kho đang mở
+   và các phiên trùng phải khớp. Đạt thì lưu, không đạt thì huỷ ảnh.
+   Kết quả ghi lên tiêu đề trang để công cụ đọc: "… · AUTO <số> OK|LOI <lý do>" */
+let autoPending=false,autoSeq=0,autoWait=false,lastReadErr='',autoGap=0;
+const LIEN_MACH_PHUT=20; // lần lưu trước của kho trong vòng 20 phút thì ảnh mới phải nối liền
+const LAST_SAVE_KEY=()=>'xucxac.lastsave'+KS;
+function markSaved(){try{localStorage.setItem(LAST_SAVE_KEY(),String(Date.now()))}catch(e){}}
+function minsSinceSave(){try{const t=Number(localStorage.getItem(LAST_SAVE_KEY()));return t?(Date.now()-t)/60000:Infinity}catch(e){return Infinity}}
+const BASE_TITLE=document.title;
+function autoMark(ok,msg){autoSeq++;document.title=`${BASE_TITLE} · AUTO ${autoSeq} ${ok?'OK':'LOI'} ${msg}`}
+function autoCheck(){
+  if(!Number.isInteger(cur.N))return `không đọc được số phiên gần nhất`;
+  if(!store.size)return null;
+  const max=Math.max(...store.keys()),first=pnum(0);
+  const m=minsSinceSave();
+  if(first>max+1&&m<=LIEN_MACH_PHUT)return `không liền mạch: lần lưu trước cách ${Math.round(m)} phút, đã lưu tới #${max} mà ảnh bắt đầu từ #${first} (thiếu ${first-max-1} phiên) – có thể đọc sai số phiên`;
+  let ov=0,mis=0,ovAll=0,misAll=0;
+  cur.rows.forEach((r,k)=>{const o=store.get(pnum(k));if(!o)return;ovAll++;if(o.join()!==r.d.join())misAll++;if(verified(r)){ov++;if(o.join()!==r.d.join())mis++}});
+  if(ov?mis>0:(ovAll&&misAll*3>ovAll))return `phiên trùng không khớp dữ liệu đã lưu (${ov?mis+'/'+ov:misAll+'/'+ovAll}) – có thể đọc sai số phiên`;
+  return null;
+}
+function autoRun(){
+  if(!cur){autoMark(false,`không đọc được ảnh${lastReadErr?' ('+lastReadErr+')':''}`);return}
+  const why=autoCheck();
+  if(why){cur=null;status('Tự động: đã bỏ ảnh – '+why+'. Ảnh được để riêng để nhập tay.',true);autoMark(false,why);nextImage();return}
+  const c=$('#pvclose');if(c){c.click();markSaved();autoMark(true,'da co du');return}
+  const gap=store.size&&pnum(0)>Math.max(...store.keys())+1?pnum(0)-Math.max(...store.keys())-1:0;autoGap=gap;
+  const b=$('#pvsave:not([disabled])');if(!b){cur=null;autoMark(false,'không có phiên để lưu');nextImage();return}
+  autoWait=true;b.click();
+}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='F9')return;e.preventDefault();e.stopPropagation();
+  if(busy){autoPending=true;return}
+  autoRun();
+},true);
 document.addEventListener('keydown',e=>{
   if(!cur)return;
   if(e.key==='Escape'){e.preventDefault();$('#pvcancel').click();return}
@@ -1214,8 +1252,8 @@ $('#preview').addEventListener('click',async e=>{
   const put=cur.rows.map((r,k)=>[pnum(k),r.d,r]).filter(([p,d,r])=>willSave(r,store.get(p))).map(([p,d])=>[p,d]);
   try{const h=cur.rows&&cur.rows.hdr;if(h&&h.cells&&cur.N&&['user','align','align-ocrdiff'].includes(cur.src))ocrLearn(h.cells,String(cur.N))}catch(x){}
   e.target.disabled=true;status('Đang lưu…');
-  try{await writeRolls(put,[]);cur=null;render();status(`Đã lưu ${put.length} phiên.`);nextImage()}
-  catch(err){e.target.disabled=false;status(err&&err.code==='quota_exceeded'?'Kho dữ liệu đã đầy.':'Lưu không thành công: '+(err&&err.message||err),true)}
+  try{await writeRolls(put,[]);cur=null;render();status(`Đã lưu ${put.length} phiên.`);markSaved();if(autoWait){autoWait=false;autoMark(true,'luu '+put.length+(autoGap?` (bat dau dot moi, cach quang ${autoGap} phien)`:''))}nextImage()}
+  catch(err){e.target.disabled=false;status(err&&err.code==='quota_exceeded'?'Kho dữ liệu đã đầy.':'Lưu không thành công: '+(err&&err.message||err),true);if(autoWait){autoWait=false;cur=null;autoMark(false,'lưu không thành công');nextImage()}}
 });
 $('#img').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';processFiles(f)});
 document.addEventListener('paste',e=>{
