@@ -446,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">01/12 · n (F9 tự động)</div>
+<div class="setlab">Phiên bản</div><div class="ver">02/12 · o (khớp ít phiên trùng)</div>
 </div>
 </details></section>
 </div></main>
@@ -1156,7 +1156,14 @@ async function nextImage(){
     if(rows.length<2)throw new Error('quá ít cột');
     const A=autoAlign(rows),h=rows.hdr;let N=A,src=A!==null?'align':null,guess=null;
     const plaus=v=>!store.size||Math.abs(v-Math.max(...store.keys()))<20000;
-    if(h&&Number.isInteger(h.n)&&h.txt.length===7){
+    // Ít phiên trùng (2–5): tin số đọc được (hoặc số gần nó ±30) nếu xí ngầu các phiên trùng khớp hết với dữ liệu đã lưu
+    if(A===null&&h&&Number.isInteger(h.n)&&h.txt.length===7&&store.size){
+      const n=rows.length,fit=N0=>{let ov=0,bad=0;for(let k=0;k<n;k++){const o=store.get(N0-(n-1-k));if(o){ov++;if(o.join()!==rows[k].d.join())bad++}}return{ov,bad}};
+      const c=[];for(let N0=h.n-30;N0<=h.n+30;N0++){const f=fit(N0);if(f.ov>=2&&f.bad===0)c.push(N0)}
+      const pick=c.length===1?c[0]:(c.includes(h.n)?h.n:null);
+      if(pick!==null){N=pick;src='align'}
+    }
+    if((A!==null||src===null)&&h&&Number.isInteger(h.n)&&h.txt.length===7){
       if(A!==null){if(h.n!==A)src='align-ocrdiff'}
       else if(h.conf>=0.085&&plaus(h.n)){N=h.n;src='ocr'}
       else guess=h.n;
@@ -1219,7 +1226,7 @@ function autoCheck(){
   if(first>max+1&&m<=LIEN_MACH_PHUT)return `không liền mạch: lần lưu trước cách ${Math.round(m)} phút, đã lưu tới #${max} mà ảnh bắt đầu từ #${first} (thiếu ${first-max-1} phiên) – có thể đọc sai số phiên`;
   let ov=0,mis=0,ovAll=0,misAll=0;
   cur.rows.forEach((r,k)=>{const o=store.get(pnum(k));if(!o)return;ovAll++;if(o.join()!==r.d.join())misAll++;if(verified(r)){ov++;if(o.join()!==r.d.join())mis++}});
-  if(ov?mis>0:(ovAll&&misAll*3>ovAll))return `phiên trùng không khớp dữ liệu đã lưu (${ov?mis+'/'+ov:misAll+'/'+ovAll}) – có thể đọc sai số phiên`;
+  if(ov?(mis>1||(mis===1&&ov<5)):(ovAll&&misAll*3>ovAll))return `phiên trùng không khớp dữ liệu đã lưu (${ov?mis+'/'+ov:misAll+'/'+ovAll}) – có thể đọc sai số phiên`;
   return null;
 }
 function autoRun(){
