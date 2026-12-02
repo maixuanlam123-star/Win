@@ -446,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">02/12 · s (học số an toàn, tự bỏ mẫu sai)</div>
+<div class="setlab">Phiên bản</div><div class="ver">02/12 · t (chặn mọi chỗ có thể lưu sai)</div>
 </div>
 </details></section>
 </div></main>
@@ -1248,7 +1248,13 @@ $('#preview').addEventListener('keydown',e=>{if(e.target.id==='pvN'&&e.key==='En
 let autoPending=false,autoSeq=0,autoWait=false,lastReadErr='',autoGap=0,autoFix='';
 const LIEN_MACH_PHUT=20; // lần lưu trước của kho trong vòng 20 phút thì ảnh mới phải nối liền
 const LAST_SAVE_KEY=()=>'xucxac.lastsave'+KS;
-function markSaved(){try{localStorage.setItem(LAST_SAVE_KEY(),String(Date.now()))}catch(e){}}
+const SAVE_INFO_KEY=()=>'xucxac.saveinfo'+KS;
+function saveInfo(){try{return JSON.parse(localStorage.getItem(SAVE_INFO_KEY())||'null')}catch(e){return null}}
+function markSaved(){try{localStorage.setItem(LAST_SAVE_KEY(),String(Date.now()));
+  // ghi lại phiên mới nhất + tốc độ ra phiên (phiên/phút) để kiểm tra số phiên theo thời gian
+  if(!store.size)return;const now=Date.now(),mx=Math.max(...store.keys()),pv=saveInfo();let rate=pv&&pv.rate||null;
+  if(pv&&mx>pv.max){const mins=(now-pv.t)/60000;if(mins>=3&&mins<=90){const r=(mx-pv.max)/mins;if(r>0.2&&r<4)rate=rate?rate*0.7+r*0.3:r}}
+  localStorage.setItem(SAVE_INFO_KEY(),JSON.stringify({t:now,max:mx,rate}))}catch(e){}}
 function minsSinceSave(){try{const t=Number(localStorage.getItem(LAST_SAVE_KEY()));return t?(Date.now()-t)/60000:Infinity}catch(e){return Infinity}}
 const BASE_TITLE=document.title;
 function autoMark(ok,msg){autoSeq++;document.title=`${BASE_TITLE} · AUTO ${autoSeq} ${ok?'OK':'LOI'} ${msg} [K${KHO}]`}
@@ -1256,6 +1262,12 @@ function autoCheck(){
   const lech=cur.rows.filter(r=>(r.t!=null&&r.t!==r.d[0]+r.d[1]+r.d[2])||r.txBad).length;
   if(lech)return `${lech} phiên đọc xí ngầu lệch với đường tổng điểm (ảnh bị che/mờ?) – không lưu để tránh sai dữ liệu`;
   if(!Number.isInteger(cur.N))return `không đọc được số phiên gần nhất`;
+  // số đọc rõ trong ảnh khác số khớp theo dữ liệu cũ -> dữ liệu cũ có thể đang lệch: báo, không lưu im lặng
+  if(cur.src==='align-ocrdiff'&&cur.rows.hdr&&cur.rows.hdr.conf>=0.15&&cur.rows.every(r=>r.t!=null&&r.t===sum(r.d)))
+    return `số phiên đọc rõ trong ảnh là #${cur.ocr} nhưng khớp theo dữ liệu đã lưu lại ra #${cur.N} – dữ liệu cũ có thể đang lệch ${Math.abs(cur.N-cur.ocr)} phiên, cần kiểm tra`;
+  // phiên MỚI chưa xác minh được tổng điểm -> không lưu tự động (tránh lưu sai mà không ai biết)
+  const chuaXM=cur.rows.filter((r,k)=>!verified(r)&&!store.has(pnum(k))).length;
+  if(chuaXM)return `${chuaXM} phiên mới chưa xác minh được với đường tổng điểm – không lưu tự động, để lượt sau chụp lại`;
   if(!store.size)return null;
   const max=Math.max(...store.keys()),first=pnum(0);
   const m=minsSinceSave();
@@ -1264,6 +1276,11 @@ function autoCheck(){
   cur.rows.forEach((r,k)=>{const o=store.get(pnum(k));if(!o)return;ovAll++;if(o.join()!==r.d.join())misAll++;if(verified(r)){ov++;if(o.join()!==r.d.join())mis++}});
   const LI=lechInfo(),allOk=cur.rows.every(r=>r.t!=null&&r.t===sum(r.d));
   if(LI&&allOk&&cur.ocr===cur.N){autoFix=`sua ${LI.n} phien luu lech tu #${LI.a}`;return null}
+  // không có phiên trùng để đối chiếu: số phiên chỉ dựa vào chữ đọc được -> kiểm tra thêm theo thời gian
+  if(!ovAll){const info=saveInfo(),cf=cur.rows.hdr?cur.rows.hdr.conf:0;
+    if(info&&info.rate){const mins=(Date.now()-info.t)/60000,exp=info.max+info.rate*mins,tol=Math.max(5,info.rate*mins*0.3);
+      if(Math.abs(cur.N-exp)>tol)return `số phiên #${cur.N} không hợp với thời gian (lần lưu trước #${info.max} cách ${Math.round(mins)} phút, dự kiến khoảng #${Math.round(exp)}) – có thể đọc nhầm số`}
+    else if(cf<0.15)return `chưa chắc số phiên #${cur.N} (không có phiên trùng để đối chiếu, độ chắc ${cf.toFixed(2)})`}
   if(ov?(mis*4>ov||(mis>0&&ov<4)):(ovAll&&misAll*3>ovAll))return `phiên trùng không khớp dữ liệu đã lưu (${ov?mis+'/'+ov:misAll+'/'+ovAll}) – có thể đọc sai số phiên`;
   return null;
 }
