@@ -446,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">02/12 · x (đọc được phiên 18 điểm, báo rõ lý do)</div>
+<div class="setlab">Phiên bản</div><div class="ver">02/12 · y (tách chữ số phiên chính xác, hết đọc nhầm khi số tận cùng 1)</div>
 </div>
 </details></section>
 </div></main>
@@ -591,7 +591,8 @@ const OCR_LEARNED={"#":{"ar":0.8,"v":[-91,-91,-91,-91,-91,-36,46,39,-41,-41,5,22
 const OCR_FONTS=['"Arial Black"','Arial','Helvetica','"Liberation Sans"','"DejaVu Sans"','sans-serif'];
 let OCR_T=null;
 // Mẫu chữ số học từ chính ảnh của người dùng (mỗi lần sửa / khớp dữ liệu xác nhận đúng số phiên)
-const OCR_USER_KEY='xucxac.ocr.user.v1',OCR_USER_MAX=8;
+// v2: tách chữ số theo khoảng trống thật; mẫu học ở v1 (chia đều 8 ô, có thể lệch) bỏ đi
+const OCR_USER_KEY='xucxac.ocr.user.v2',OCR_USER_MAX=8;try{localStorage.removeItem('xucxac.ocr.user.v1')}catch(e){}
 function ocrUser(){try{const o=JSON.parse(localStorage.getItem(OCR_USER_KEY)||'{}');return o&&typeof o==='object'?o:{}}catch(e){return {}}}
 function ocrLearn(cells,txt){
   if(!cells||!txt||cells.length!==txt.length)return 0;
@@ -656,8 +657,15 @@ function readHeaderNumber(px,W,H,meta){
   }
   if(!best)return null;
   const T=ocrTemplates(),cell=(best.x1-best.x0)/8,cells=[];let txt='',conf=1;
+  // tách từng ký tự theo khoảng trống thật giữa các chữ (chữ "1" hẹp làm cả dòng ngắn lại -> chia đều 8 ô sẽ lệch)
+  let bounds=null;{const runs=[];let rs=-1;
+    for(let x=best.x0;x<=best.x1;x++){let on=false;if(x<best.x1)for(let y=best.y0;y<best.y1&&!on;y++)if(wt(x,y)>0.5)on=true;
+      if(on&&rs<0)rs=x;if(!on&&rs>=0){runs.push([rs,x]);rs=-1}}
+    const pitch=runs.length>1?(runs[runs.length-1][0]-runs[0][0])/7:cell,parts=[];
+    for(const [r0,r1] of runs){const n=Math.max(1,Math.round((r1-r0)/pitch));for(let i=0;i<n;i++)parts.push([r0+(r1-r0)*i/n,r0+(r1-r0)*(i+1)/n])}
+    if(parts.length===8)bounds=parts.map(([p0,p1],i)=>[i?Math.round((parts[i-1][1]+p0)/2):Math.round(p0)-1,i<7?Math.round((p1+parts[i+1][0])/2):Math.round(p1)+1])}
   for(let k=0;k<8;k++){
-    const cx0=Math.round(best.x0+k*cell),cx1=Math.round(best.x0+(k+1)*cell);
+    const cx0=bounds?bounds[k][0]:Math.round(best.x0+k*cell),cx1=bounds?bounds[k][1]:Math.round(best.x0+(k+1)*cell);
     let x0=cx1,x1=cx0-1,y0=best.y1,y1=best.y0-1;
     for(let y=best.y0;y<best.y1;y++)for(let x=cx0;x<cx1;x++)if(wt(x,y)>0.4){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
     if(x1<x0)return null;const w=x1-x0+1,h=y1-y0+1,ar=w/h;
