@@ -446,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">02/12 · t (chặn mọi chỗ có thể lưu sai)</div>
+<div class="setlab">Phiên bản</div><div class="ver">02/12 · u (Shift+F8 / F8 chọn kho)</div>
 </div>
 </details></section>
 </div></main>
@@ -1294,9 +1294,9 @@ function autoRun(){
   autoWait=true;b.click();
 }
 document.addEventListener('keydown',e=>{
-  // F7 = chọn Kho 1, F8 = chọn Kho 2 (công cụ chụp dùng, không cần bấm chuột vào nút kho)
-  if(e.key==='F7'||e.key==='F8'){e.preventDefault();e.stopPropagation();
-    const k=e.key==='F7'?1:2;
+  // Shift+F8 = chọn Kho 1, F8 = chọn Kho 2 (công cụ chụp dùng). Không dùng F7: Chrome dùng F7 cho "Caret browsing"
+  if(e.key==='F8'){e.preventDefault();e.stopPropagation();
+    const k=e.shiftKey?1:2;
     if(k!==KHO&&!busy){if(cur){cur=null;queue.length=0;renderPreview()}const b=document.querySelector(`[data-kho="${k}"]`);if(b)b.click()}
     setTimeout(()=>{document.title=`${BASE_TITLE} · KHO ${KHO}`},300);return}
   if(e.key!=='F9')return;e.preventDefault();e.stopPropagation();
