@@ -446,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">02/12 · v (đợt mới sau 20 phút vẫn lưu)</div>
+<div class="setlab">Phiên bản</div><div class="ver">02/12 · w (lượt đầu đợt mới đọc số phiên theo giờ)</div>
 </div>
 </details></section>
 </div></main>
@@ -665,7 +665,7 @@ function readHeaderNumber(px,W,H,meta){
     const sc={};for(const t of T){let c=0;for(let i=0;i<v.length;i++)c+=v[i]*t.v[i];c-=Math.abs(Math.log(ar/t.ar))*0.35;if(!(t.ch in sc)||c>sc[t.ch])sc[t.ch]=c}
     const order=Object.entries(sc).filter(([ch])=>k===0?ch==='#':ch!=='#').sort((a,b)=>b[1]-a[1]);
     if(k===0){if(order[0][1]<0.4)return null;continue}
-    cells.push({ar,v:Array.from(v,x=>Math.round(x*1000))});
+    cells.push({ar,v:Array.from(v,x=>Math.round(x*1000)),alt:order.slice(1,3).filter(o=>order[0][1]-o[1]<0.085).map(o=>o[0])});
     txt+=order[0][0];conf=Math.min(conf,order[0][1]-(order[1]?order[1][1]:0));
   }
   return {n:Number(txt),txt,conf,cells};
@@ -1187,6 +1187,7 @@ async function nextImage(){
     if((A!==null||src===null)&&h&&Number.isInteger(h.n)&&h.txt.length===7){
       if(A!==null){if(h.n!==A)src='align-ocrdiff'}
       else if(h.conf>=0.085&&plaus(h.n)){N=h.n;src='ocr'}
+      else if(ocrByTime(h)){N=h.n;src='ocr-time'}
       else guess=h.n;
     }
     cur={rows,N,auto:N!==null,src,guess,ocr:h&&h.n};
@@ -1201,6 +1202,21 @@ async function nextImage(){
 }
 const verified=r=>r.edited||(r.t!=null&&r.t===sum(r.d)&&!r.u.length);
 const willSave=(r,old)=>!old||(old.join()!==r.d.join()&&(r.edited||(r.t!=null&&r.t===sum(r.d))));
+// Số phiên đọc chưa chắc (vd lượt đầu của đợt mới, không có phiên trùng): thử mọi cách đọc khác của các chữ số chưa chắc.
+// Chỉ nhận nếu số đọc được hợp với thời gian (≈ số phiên/phút đã học) và KHÔNG có cách đọc khác nào cũng hợp.
+function ocrByTime(h){
+  if(!store.size||!h.cells||h.cells.length!==7)return false;
+  const info=saveInfo(),max=Math.max(...store.keys()),t=info&&info.t?info.t:Date.now()-minsSinceSave()*60000;
+  if(!isFinite(t))return false;
+  const rate=info&&info.rate>0.2&&info.rate<5?info.rate:1,mins=(Date.now()-t)/60000;
+  if(mins<0||mins>12*60)return false;
+  const exp=(info&&info.max||max)+rate*mins,tol=Math.max(8,rate*mins*0.25);
+  const ok=v=>v>max&&Math.abs(v-exp)<=tol;
+  if(!ok(h.n))return false;
+  let cands=[''];
+  for(let k=0;k<7;k++){const chs=[h.txt[k],...(h.cells[k].alt||[])];const nx=[];for(const c of cands)for(const ch of chs)nx.push(c+ch);cands=nx;if(cands.length>512)return false}
+  return cands.every(c=>Number(c)===h.n||!ok(Number(c)));
+}
 function completeP(v){
   if(!store.size||v>=100000)return v;
   const base=Math.max(...store.keys()),m=10**String(v).length;let c=base-(base%m)+v;
@@ -1231,7 +1247,7 @@ function renderPreview(){
         lechMsg=`<div class="status err" style="margin-top:10px">Dữ liệu đã lưu từ #${esc(a)} đến #${esc(b)} đang bị <b>lệch ${Math.abs(sft)} phiên</b> so với ảnh (ví dụ phiên #${esc(a)} đã lưu ${esc(store.get(a).join('-'))} là xí ngầu của phiên #${esc(a+sft)} trong ảnh). Ảnh này có ${ok}/${cur.rows.length} phiên khớp đường tổng điểm ✓ nên đáng tin: <b>bấm Lưu để sửa lại cho đúng</b>. Nguyên nhân thường là một lần nhập trước gõ nhầm số phiên.</div>`}}
   const msg=$('#status').textContent,msgErr=$('#status').classList.contains('err'),allIn=hasN&&nNew+nDiff===0;
   el.innerHTML=`<div class="pvbox" role="dialog" aria-modal="true" aria-labelledby="pvtitle"><div class="pvtop"><h2 id="pvtitle">Kiểm tra trước khi lưu</h2><button id="pvx" class="x" aria-label="Đóng">✕</button></div><div id="pvmsg" class="status${msgErr?' err':''}">${esc(msg)}</div><div class="pvhead"><label for="pvN"><strong>Phiên gần nhất trong ảnh:</strong></label> #<input id="pvN" type="number" inputmode="numeric" value="${hasN?esc(cur.N):cur.guess?esc(cur.guess):''}" placeholder="vd. 2708872 hoặc 872"${hasN?'':' class="need" autofocus'}><button id="pvN_ok" class="${hasN?'':'primary'}">Áp dụng</button>
-  <span class="hint" style="margin:0">${cur.src==='ocr'?'Đã tự đọc số phiên trong ảnh.':cur.src==='align'?'Đã tự đọc số phiên và khớp với dữ liệu đã lưu.':cur.src==='align-ocrdiff'?`Đã tự khớp với dữ liệu đã lưu (số đọc trong ảnh là #${esc(cur.ocr)}, khác nên lấy theo dữ liệu đã lưu).`:hasN?'':cur.guess?`<b>App đọc được số #${esc(cur.guess)} nhưng chưa chắc chắn.</b> Kiểm tra với ảnh rồi bấm Áp dụng.`:`<b>Gõ số ở dòng "Phiên gần nhất: #…" của ảnh vào ô này</b> (gõ 3 số cuối cũng được), rồi bấm Áp dụng.${store.size?` Phiên cuối đã lưu: #${esc(Math.max(...store.keys()))}.`:''}`}</span></div>
+  <span class="hint" style="margin:0">${cur.src==='ocr'?'Đã tự đọc số phiên trong ảnh.':cur.src==='ocr-time'?'Đã tự đọc số phiên trong ảnh (chữ hơi mờ, đã đối chiếu với thời gian: chỉ cách đọc này hợp).':cur.src==='align'?'Đã tự đọc số phiên và khớp với dữ liệu đã lưu.':cur.src==='align-ocrdiff'?`Đã tự khớp với dữ liệu đã lưu (số đọc trong ảnh là #${esc(cur.ocr)}, khác nên lấy theo dữ liệu đã lưu).`:hasN?'':cur.guess?`<b>App đọc được số #${esc(cur.guess)} nhưng chưa chắc chắn.</b> Kiểm tra với ảnh rồi bấm Áp dụng.`:`<b>Gõ số ở dòng "Phiên gần nhất: #…" của ảnh vào ô này</b> (gõ 3 số cuối cũng được), rồi bấm Áp dụng.${store.size?` Phiên cuối đã lưu: #${esc(Math.max(...store.keys()))}.`:''}`}</span></div>
   ${lechMsg}<div class="pg">${body}</div>
   <p class="hint">Cũ bên trái, mới nhất ở cuối, giống biểu đồ trong game. ✓ tổng khớp đường tổng điểm · ≠ chưa khớp · ? chưa đọc được tổng · ✎ bạn đã sửa. Phiên đã lưu chỉ bị ghi đè khi bản mới khớp tổng hoặc do bạn sửa.${nKeep?` ${nKeep} phiên khác bản đã lưu nhưng chưa xác minh nên giữ bản cũ.`:''} So số Tổng với số trên biểu đồ vàng để kiểm tra. ${hasN?`${nNew} phiên mới${nDiff?`, ${nDiff} phiên khác dữ liệu đã lưu (sẽ ghi đè)`:''}.`:''}</p>
   <div class="pvfoot">${allIn?`<button class="primary big" id="pvclose">Đã có đủ, đóng</button>`:`<button class="primary big" id="pvsave"${hasN&&nNew+nDiff?'':' disabled'}${nBad+nUnv?' style="background:var(--bad);border-color:var(--bad);color:#fff"':''}>${hasN?(nBad+nUnv?`Lưu dù còn ${nBad+nUnv} phiên chưa xác minh`:`Lưu ${nNew+nDiff} phiên`):'Nhập số phiên để lưu'}</button>`}<button id="pvcancel">Huỷ ảnh này</button><span class="keys"><kbd>Enter</kbd> lưu · <kbd>Esc</kbd> huỷ</span></div></div>`;
