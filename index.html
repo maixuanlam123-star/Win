@@ -450,7 +450,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · b (thống kê trung thực đợt 2)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · c (chấm dự báo mọi phiên trong ảnh)</div>
 </div>
 </details></section>
 </div></main>
@@ -1121,18 +1121,47 @@ function walkForward(all,alphas){
     return {n:m.n,N:test.length,acc:acc/n,brier:br/n,ll:L/n,d:md,ci}});
   return {alpha:best,train:cut,res};
 }
-/* ---------- Nhật ký dự báo: ghi xác suất TRƯỚC khi có kết quả, chấm khi phiên đó được lưu ---------- */
-const LOG_KEY=()=>'xucxac.dubao'+KS;
-function logForecast(all,pr,pk){
+/* ---------- Nhật ký dự báo ----------
+   Mô hình CỐ ĐỊNH (chuỗi 3 phiên, làm trơn Bayes với α chốt lúc bắt đầu nhật ký):
+   - "trước": phiên ngay sau phiên cuối đã lưu được ghi P(Tài) khi chưa có kết quả.
+   - "theo ảnh": mỗi phiên mới trong ảnh vừa lưu được chấm bằng P(Tài) tính CHỈ từ các phiên có trước nó
+     (giống hệt như đoán ngay lúc phiên đó vừa tung). Chỉ chấm phiên mới hơn lúc bắt đầu nhật ký. */
+const LOG_KEY=()=>'xucxac.dubao'+KS,LOG_MV='chuoi3-v1';
+function logForecast(all,pk){
   let L;try{L=JSON.parse(localStorage.getItem(LOG_KEY())||'null')}catch(e){}
-  if(!L||!L.e)L={v:1,e:{}};
-  if(all.length){const nxt=all[all.length-1][0]+1;if(!L.e[nxt]&&!store.has(nxt)){L.e[nxt]={pr:+pr.toFixed(4),pk,t:Date.now(),a:ALPHA};
-    const ks=Object.keys(L.e);if(ks.length>5000)ks.sort((a,b)=>a-b).slice(0,ks.length-5000).forEach(k=>delete L.e[k]);
-    try{localStorage.setItem(LOG_KEY(),JSON.stringify(L))}catch(e){}}}
-  let n=0,br=0,ll=0,ph=0,pn=0;
-  for(const k in L.e){const d=store.get(Number(k));if(!d)continue;const y=sum(d)>=11?1:0,f=L.e[k];n++;br+=(f.pr-y)**2;ll+=-Math.log(y?f.pr:1-f.pr);if(f.pk===0||f.pk===1){pn++;if(f.pk===y)ph++}}
-  return {n,br:n?br/n:null,ll:n?ll/n:null,ph,pn};
+  if(!L||!L.e)L={v:2,e:{}};
+  if(!all.length)return null;
+  const last=all[all.length-1][0];let ch=false;
+  if(L.start==null){const ks=Object.keys(L.e).map(Number);L.start=ks.length?Math.min(...ks)-1:last;ch=true}
+  if(L.alpha==null){L.alpha=ALPHA;L.mv=LOG_MV;ch=true}
+  const a=L.alpha,P=(T,X)=>(T+a)/(T+X+2*a),now=Date.now();
+  // đi theo thời gian: chấm các phiên mới chưa có trong nhật ký bằng số đếm CHỈ từ các phiên trước nó
+  const cnt=new Map();let h=[],prev=null,pr=.5;
+  for(const [p,d] of all){
+    if(prev!==null&&p!==prev+1)h=[];
+    const y=sum(d)>=11?1:0;
+    if(h.length>=3){const key=h.slice(-3).join(''),c=cnt.get(key)||[0,0];
+      if(p>L.start&&!L.e[p]){const q=P(c[1],c[0]);L.e[p]={pr:+q.toFixed(4),pk:null,t:now,a,mv:LOG_MV,src:'anh'};ch=true}
+      c[y]++;cnt.set(key,c)}
+    h.push(y);prev=p;
+  }
+  if(h.length>=3){const c=cnt.get(h.slice(-3).join(''))||[0,0];pr=P(c[1],c[0])}
+  const nxt=last+1;
+  if(!L.e[nxt]){L.e[nxt]={pr:+pr.toFixed(4),pk,t:now,a,mv:LOG_MV,src:'truoc'};ch=true}
+  if(ch){const ks=Object.keys(L.e);if(ks.length>20000)ks.map(Number).sort((x,y)=>x-y).slice(0,ks.length-20000).forEach(k=>delete L.e[k]);
+    try{localStorage.setItem(LOG_KEY(),JSON.stringify(L))}catch(e){}}
+  const r={n:0,br:0,ll:0,mh:0,mn:0,ph:0,pn:0,nt:0,na:0,start:L.start,alpha:a,pr};
+  for(const k in L.e){const d=store.get(Number(k));if(!d)continue;const y=sum(d)>=11?1:0,f=L.e[k];
+    r.n++;f.src==='anh'?r.na++:r.nt++;r.br+=(f.pr-y)**2;r.ll+=-Math.log(y?f.pr:1-f.pr);
+    const m=f.pr>.5?1:f.pr<.5?0:null;if(m!=null){r.mn++;if(m===y)r.mh++}
+    if(f.pk===0||f.pk===1){r.pn++;if(f.pk===y)r.ph++}}
+  if(r.n){r.br/=r.n;r.ll/=r.n}else{r.br=r.ll=null}
+  return r;
 }
+function logCsv(){let L;try{L=JSON.parse(localStorage.getItem(LOG_KEY())||'null')}catch(e){}
+  const rows=L&&L.e?Object.keys(L.e).map(Number).sort((a,b)=>a-b):[];
+  return 'phien,cach_ghi,p_tai,lua_chon_tong_hop,ket_qua,ghi_luc,alpha,mo_hinh\n'+rows.map(p=>{const f=L.e[p],d=store.get(p);
+    return `${p},${f.src==='anh'?'theo anh':'truoc ket qua'},${f.pr},${f.pk===1?'Tai':f.pk===0?'Xiu':''},${d?(sum(d)>=11?'Tai':'Xiu'):''},${new Date(f.t).toISOString()},${f.a},${f.mv||''}`}).join('\n')+'\n'}
 /* ---------- Tổng hợp dự đoán: gom phiếu các cách tính ---------- */
 let SIG={},WF=null;
 function renderSig(all){
@@ -1152,17 +1181,16 @@ function renderSig(all){
     :`Chưa cách nào lệch rõ khỏi may rủi trên dữ liệu cũ, nên không đưa ra lựa chọn. Khả năng mỗi bên ≈ 50%.`;
   const big=fin==null?'<span class="sgbig na sm">CHƯA CÓ TÍN HIỆU</span>':`<span class="sgbig ${fin?'tt':'tx'}">${fin?'TÀI':'XỈU'}</span>`;
   // xác suất mô hình (chuỗi 3 phiên, làm trơn Bayes) – ghi vào nhật ký trước khi có kết quả
-  const s3=patternStats(all,3),pr=s3.c?smoothP(s3.c[1],s3.c[0]):.5;
-  const lg=logForecast(all,pr,fin);
+  const lg=logForecast(all,fin)||{n:0,pr:.5,mn:0,pn:0,nt:0,na:0},pr=lg.pr;
   const f3=x=>x==null?'–':x.toFixed(3).replace('.',',');
   const base=WF.res[0],tb=WF.res.map(r=>{const good=r.d+r.ci<0,bad=r.d-r.ci>0;return `<tr><td>${esc(r.n)}</td><td class="num">${r.N}</td><td class="num">${r===base?'–':(r.acc*100).toFixed(1)+'%'}</td><td class="num">${f3(r.brier)}</td><td class="num">${f3(r.ll)}</td><td>${r===base?'mốc so sánh':good?'<span class="diff">tốt hơn 50/50</span>':bad?'<span class="same">kém hơn 50/50</span>':'<span class="same">không khác 50/50</span>'}</td></tr>`}).join('');
-  const [lo,hi]=wilson(lg.ph,lg.pn);
+  const [lo,hi]=wilson(lg.ph,lg.pn),[mlo,mhi]=wilson(lg.mh,lg.mn);
   const tot=T+X||1;
   el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${nRel?'ok':'low'}">${nRel?`${nRel} cách lệch rõ`:'mỗi bên ≈ 50%'}</div></div>
 <div class="sgvote"><div class="sgvl"><b>TÀI ${T} phiếu</b><b>XỈU ${X} phiếu</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T||''}</i><i class="mx" style="flex:${X||.0001}">${X||''}</i></div><p class="bt2">Số phiếu của ${L.length} cách tính (các cách dùng chung dữ liệu nên phiếu không độc lập – <b>không phải xác suất</b>). ${why} Mô hình chuỗi 3 phiên làm trơn: P(Tài) ≈ ${pct0(pr)}.</p></div></div>
 <div class="sgl">${rows}</div>
-<details class="wf"><summary>Kiểm chứng: nhật ký dự báo ${lg.n?`· ${lg.n} phiên đã chấm · Brier ${f3(lg.br)} (50/50: 0,250)`:'· chưa có phiên nào được chấm'}</summary>
-<p class="bt2"><b>Nhật ký dự báo</b> (ghi P(Tài) trước khi phiên đó có kết quả, máy này, kho này): ${lg.n?`${lg.n} phiên · Brier ${f3(lg.br)} · log loss ${f3(lg.ll)} (mốc 50/50: 0,250 và 0,693; nhỏ hơn là tốt hơn)${lg.pn?` · khi có lựa chọn: đúng ${lg.ph}/${lg.pn} (${pct0(lg.ph/lg.pn)}, khoảng tin cậy 95%: ${pct0(lo)}–${pct0(hi)})`:' · chưa có lần nào app đưa ra lựa chọn'}`:'chưa có phiên nào được chấm. Mỗi lần lưu ảnh mới, phiên ngay sau sẽ được ghi dự báo trước rồi chấm khi có kết quả.'}</p>
+<details class="wf" data-k="wf"><summary>Kiểm chứng: nhật ký dự báo ${lg.n?`· ${lg.n.toLocaleString('vi-VN')} phiên đã chấm · Brier ${f3(lg.br)} (50/50: 0,250)${lg.mn?` · đúng ${pct0(lg.mh/lg.mn)}`:''}`:'· chưa có phiên nào được chấm'}</summary>
+<p class="bt2"><b>Nhật ký dự báo</b> (máy này, kho này, tự động; mô hình cố định chuỗi 3 phiên, α = ${lg.alpha??'–'}, từ sau phiên #${lg.start??'–'}): ${lg.n?`<b>${lg.n.toLocaleString('vi-VN')} phiên đã chấm</b> (${lg.na.toLocaleString('vi-VN')} chấm theo ảnh – mỗi phiên chỉ dùng dữ liệu có trước nó; ${lg.nt} ghi trước khi có kết quả) · Brier ${f3(lg.br)} · log loss ${f3(lg.ll)} (mốc 50/50: 0,250 và 0,693; nhỏ hơn là tốt hơn)${lg.mn?` · mô hình đoán đúng ${lg.mh}/${lg.mn} (${pct0(lg.mh/lg.mn)}, khoảng tin cậy 95%: ${pct0(mlo)}–${pct0(mhi)})`:''}${lg.pn?` · ô Tổng hợp đúng ${lg.ph}/${lg.pn} (${pct0(lg.ph/lg.pn)}, ${pct0(lo)}–${pct0(hi)})`:' · ô Tổng hợp chưa đưa lựa chọn lần nào'}`:'chưa có phiên nào được chấm. Từ ảnh lưu tiếp theo, mọi phiên mới trong ảnh sẽ được chấm.'} <button type="button" id="logcsv" class="sbtn">Tải nhật ký CSV</button></p>
 <p class="bt2"><b>Chạy thử walk-forward trên dữ liệu đã lưu</b>: học trên ${WF.train.toLocaleString('vi-VN')} phiên đầu (chọn α = ${WF.alpha} ở phần này), kiểm tra trên ${base.N.toLocaleString('vi-VN')} phiên sau, mọi mô hình cùng một tập phiên. "Tốt hơn 50/50" chỉ khi log loss thấp hơn mốc cả khi tính sai số 95%.</p>
 <table class="tbl"><tr><th>Mô hình</th><th class="num">Số phiên</th><th class="num">Đúng</th><th class="num">Brier</th><th class="num">Log loss</th><th>So với 50/50</th></tr>${tb}</table></details>`;
 }
@@ -1526,6 +1554,9 @@ $('#histmsg').addEventListener('click',async e=>{if(e.target.id!=='csvover'||!cs
   const fix=csvConf.map(([p,d])=>[p,d]);csvConf=[];
   try{await writeRolls(fix,[]);render();hmsg(`Đã sửa ${fix.length} phiên theo file CSV.`)}catch(err){hmsg('Sửa không thành công: '+(err&&err.message||err),true)}});
 
+$('#sig').addEventListener('click',async e=>{if(e.target.id!=='logcsv')return;const data='\ufeff'+logCsv(),name=`nhat-ky-du-bao-kho${KHO}-${new Date().toISOString().slice(0,10)}.csv`;
+  if(downloads){try{await downloads.save({filename:name,data})}catch(x){}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)});
 /* ---------- fold state ---------- */
 document.querySelectorAll('details[data-k]').forEach(d=>{
   try{const v=localStorage.getItem('xucxac.fold.'+d.dataset.k);if(v!==null)d.open=v==='1'}catch(e){}
