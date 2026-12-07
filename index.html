@@ -356,6 +356,10 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 
 @media (min-width:1280px){.duo.trio.quad{grid-template-columns:repeat(4,minmax(0,1fr))}.duo.trio.quad>.avgc{grid-column:auto}}
 @media (min-width:821px) and (max-width:1279px){.duo.trio.quad>.avgc{grid-column:auto}}
+.pp{display:block;font-size:10.5px;color:var(--mute);line-height:1.2;margin-top:1px}.ev2 .pp{display:inline}
+.sgbig.sm{font-size:15px;padding:8px 12px;letter-spacing:.02em}
+.wf{margin-top:8px}.wf summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--mute)}.wf .tbl{font-size:12px;margin-top:6px}.wf .tbl td,.wf .tbl th{padding:3px 6px}
+.chip.b,.vd.b{background:light-dark(#fde2e1,#4a1716);color:light-dark(#b3261e,#ff8a80)}
 </style></head><body>
 <header class="band"><div class="wrap">
 <h1>Sổ dữ liệu xúc xắc</h1>
@@ -446,7 +450,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · a (an toàn dữ liệu đợt 1)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · b (thống kê trung thực đợt 2)</div>
 </div>
 </details></section>
 </div></main>
@@ -920,6 +924,28 @@ function verdict(hit,n,p0){
   const z=(hit/n-p0)/Math.sqrt(p0*(1-p0)/n);
   return Math.abs(z)<2?`<span class="same">Như may rủi (z = ${z.toFixed(2)})</span>`:`<span class="diff">Lệch khỏi may rủi (z = ${z.toFixed(2)})</span>`;
 }
+/* ---------- thống kê dùng chung (đợt 2) ----------
+   "Lệch rõ" ở MỌI bảng dùng cùng một ngưỡng: Bonferroni mức 1% cho cả họ ~60 phép thử của app
+   (giống bước đầu của Holm trong Cảnh báo bất thường) → |z| ≥ Z_LECH ≈ 3,77. */
+function qnorm(p){ // nghịch đảo phân phối chuẩn (Acklam)
+  const a=[-39.6968302866538,220.946098424521,-275.928510446969,138.357751867269,-30.6647980661472,2.50662827745924],
+    b=[-54.4760987982241,161.585836858041,-155.698979859887,66.8013118877197,-13.2806815528857],
+    c=[-0.00778489400243029,-0.322396458041136,-2.40075827716184,-2.54973253934373,4.37466414146497,2.93816398269878],
+    d=[0.00778469570904146,0.32246712907004,2.445134137143,3.75440866190742],pl=0.02425;
+  if(p<pl){const q=Math.sqrt(-2*Math.log(p));return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  if(p>1-pl)return -qnorm(1-p);
+  const q=p-.5,r=q*q;return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)}
+const FAMILY=60,Z_LECH=qnorm(1-0.01/(2*FAMILY)),MIN_N=30;
+const zHalf=(h,n)=>(h/n-.5)/Math.sqrt(.25/n);
+// nhãn chung cho "trước giờ đúng h/n lần"
+function lech(h,n){if(!n||n<MIN_N)return {c:'w',t:n?`ít dữ liệu (${n} lần)`:'chưa có lần nào',z:0};const z=zHalf(h,n);
+  return Math.abs(z)<Z_LECH?{c:'n',t:'≈ đoán bừa',z}:{c:z>0?'a':'b',t:z>0?'lệch rõ – hơn đoán bừa':'lệch rõ – kém đoán bừa',z}}
+const lechChip=(h,n)=>{const L=lech(h,n);return `<span class="chip ${L.c==='w'?'w':L.c==='n'?'n':'a'}">${L.t}</span>`};
+function wilson(h,n){if(!n)return [0,1];const z=1.96,p=h/n,d=1+z*z/n,c=(p+z*z/(2*n))/d,m=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;return [Math.max(0,c-m),Math.min(1,c+m)]}
+// làm trơn Bayes: P(Tài) = (nT+α)/(nT+nX+2α); α chọn trên 70% dữ liệu đầu (phần học), không chọn trên phần kiểm tra
+let ALPHA=10;
+const smoothP=(T,X)=>(T+ALPHA)/(T+X+2*ALPHA);
+const pct0=x=>(x*100).toFixed(0)+'%';
 function patternStats(all,k){
   const cnt=new Map();let tries=0,hits=0,h=[],prev=null;
   for(const [p,d] of all){
@@ -939,11 +965,11 @@ function renderPat(all){
   {const r=rows.find(([k,x])=>x.c[1]!==x.c[0]);SIG.pat=r?{name:`Tra cứu cầu ${r[0]} phiên`,pick:r[1].c[1]>r[1].c[0]?1:0,h:r[1].hits,n:r[1].tries,ev:`trước đây sau cầu này: T ${r[1].c[1]} · X ${r[1].c[0]}`}:null}
   const badge=key=>[...key].map(c=>c==='1'?'<b class="pt-t">T</b>':'<b class="pt-x">X</b>').join('');
   const chip=(h,n)=>{if(n<30)return `<span class="chip w">Chưa đủ dữ liệu (${n}/30 lần)</span>`;const z=(h/n-.5)/Math.sqrt(.25/n);return Math.abs(z)<2?`<span class="chip n">Không hơn đoán bừa</span>`:`<span class="chip a">Lệch khỏi may rủi, cần thêm dữ liệu để chắc</span>`};
-  const verdict=(h,n)=>n<30?`<span class="vd w">ít dữ liệu</span>`:Math.abs((h/n-.5)/Math.sqrt(.25/n))<2?`<span class="vd n">≈ đoán bừa</span>`:`<span class="vd a">lệch</span>`;
+  const verdict=(h,n)=>{const L=lech(h,n);return `<span class="vd ${L.c==='w'?'w':L.c==='n'?'n':'a'}">${L.c==='w'?'ít dữ liệu':L.c==='n'?'≈ đoán bừa':'lệch rõ'}</span>`};
   $('#pat').innerHTML='<div class="pr pr2 ph2"><div>Phiên</div><div>Cầu đang chạy</div><div>Sau cầu này ra</div><div style="justify-content:flex-end">Theo cầu đúng</div></div>'+rows.map(([k,s,n])=>{
     const T=s.c[1],X=s.c[0],pc=s.tries?s.hits/s.tries*100:0;
     const ct=T>X?' hi':T<X?' lo':'',cx=X>T?' hi':X<T?' lo':'';
-    const split=n?`<div class="split"><span class="st${ct}" style="flex:${T||0.0001}">${T?'T '+T:''}</span><span class="sx${cx}" style="flex:${X||0.0001}">${X?'X '+X:''}</span></div>`:`<div class="sub2">chưa gặp</div>`;
+    const split=n?`<div class="split"><span class="st${ct}" style="flex:${T||0.0001}">${T?'T '+T:''}</span><span class="sx${cx}" style="flex:${X||0.0001}">${X?'X '+X:''}</span></div><small class="pp">P(Tài) ≈ ${pct0(smoothP(T,X))}</small>`:`<div class="sub2">chưa gặp</div>`;
     const acc=s.tries?`<span><b>${pc.toFixed(0)}%</b><small>/${s.tries}</small></span>${verdict(s.hits,s.tries)}`:`<small>chưa có</small>`;
     return `<div class="pr pr2"><div class="kk">${k}</div><div class="pt">${badge(s.key)}</div><div class="sp2">${split}</div><div class="ac2">${acc}</div></div>`}).join('')+(none.length?`<div class="prnone">Cầu ${none[0]}${none.length>1?'–'+none[none.length-1]:''} phiên: chưa từng gặp trong dữ liệu, và chưa có lần nào để chạy thử.</div>`:'');
 }
@@ -1021,11 +1047,11 @@ function renderRun(all){
     const v=1-ls,cont=c[0],sw=c[1];
     const hv=n?(cont!==sw?(sw>cont?1-ls:ls):(c[2]?1-ls:ls)):null;
     const z=n?Math.abs(T-X)/Math.sqrt(n):0,maj=T>X?1:0;
-    const tag=!n?'':n<30?`<span class="lt g">ít dữ liệu – chưa nói lên gì</span>`:z<3?`<span class="lt g">chưa lệch rõ – có thể do may rủi</span>`:maj===v?`<span class="lt ok">lịch sử ủng hộ ${v?'Tài':'Xỉu'} (lệch rõ)</span>`:`<span class="lt bad">lịch sử ngược: nghiêng ${maj?'Tài':'Xỉu'} rõ</span>`;
+    const tag=!n?'':n<MIN_N?`<span class="lt g">ít dữ liệu – chưa nói lên gì</span>`:z<Z_LECH?`<span class="lt g">chưa lệch rõ – có thể do may rủi</span>`:maj===v?`<span class="lt ok">lịch sử ủng hộ ${v?'Tài':'Xỉu'} (lệch rõ)</span>`:`<span class="lt bad">lịch sử ngược: nghiêng ${maj?'Tài':'Xỉu'} rõ</span>`;
     const hp=n&&T!==X?(T>X?1:0):null,hc=hp==null?`<span class="hc2 na">${n?'Hoà':'Chưa có'}</span>`:`<span class="hc2 ${hp?'tt':'tx'}">${hp?'TÀI':'XỈU'}</span>`;
     if(!SIG.runc){const nm=S.key.split('-').some(x=>x.length>1)?S.key:S.key.split('-').join('');SIG.runc={name:`Cầu ${nm} – theo cầu`,pick:v,h:null,n:null,ev:'chuỗi đang chạy đủ dài → đổi bên'};SIG.runh={name:`Cầu ${nm} – theo lịch sử`,pick:hp,h:S.h,n:S.n,ev:n?`sau cầu này: T ${T} · X ${X}`:'chưa từng gặp cầu này'}}
-    const hist=n?`<b>Theo lịch sử →</b> ${hc} <span class="mb"><i class="mt" style="flex:${T||.0001}">${T?'T '+T:''}</i><i class="mx" style="flex:${X||.0001}">${X?'X '+X:''}</i></span> ${tag}`:`<b>Theo lịch sử →</b> ${hc} <b class="neverr">chưa từng gặp cầu này</b>`;
-    return `<div class="rc2"><div class="nm2">Cầu ${S.key.split('-').some(x=>x.length>1)?S.key:S.key.split('-').join('')}</div><div class="arrow">→</div>${nx(v)}${strip(R.now.runs.slice(1).slice(-K),v,R.now.runs[R.now.runs.length-1].n+' · đủ','tiếp theo')}<div class="ev2">${hist}${S.n?`<br><span class="bt2">Đặt theo lịch sử như vậy, trước giờ thắng ${(S.h/S.n*100).toFixed(0)}% (${S.h}/${S.n} lần)</span>`:''}</div></div>`}).join('')||'<p class="prnone">Chưa đủ chuỗi để tra.</p>';
+    const hist=n?`<b>Theo lịch sử →</b> ${hc} <small class="pp">P(Tài) ≈ ${pct0(smoothP(T,X))}</small> <span class="mb"><i class="mt" style="flex:${T||.0001}">${T?'T '+T:''}</i><i class="mx" style="flex:${X||.0001}">${X?'X '+X:''}</i></span> ${tag}`:`<b>Theo lịch sử →</b> ${hc} <b class="neverr">chưa từng gặp cầu này</b>`;
+    return `<div class="rc2"><div class="nm2">Cầu ${S.key.split('-').some(x=>x.length>1)?S.key:S.key.split('-').join('')}</div><div class="arrow">→</div>${nx(v)}${strip(R.now.runs.slice(1).slice(-K),v,R.now.runs[R.now.runs.length-1].n+' · đủ','tiếp theo')}<div class="ev2">${hist}${S.n?`<br><span class="bt2">Đặt theo lịch sử như vậy, trước giờ thắng ${(S.h/S.n*100).toFixed(0)}% (${S.h}/${S.n} lần) · ${lech(S.h,S.n).t}</span>`:''}</div></div>`}).join('')||'<p class="prnone">Chưa đủ chuỗi để tra.</p>';
   const st=R.now.st,rows=[];
   if(st){
     if(st.a>=4){SIG.bet={name:`Bệt ${st.s?'Tài':'Xỉu'} (${st.a})`,pick:st.s,h:R.bet[0],n:R.bet[1],ev:'theo bệt'};rows.push(`<div class="rc2"><div class="nm2">Bệt ${st.s?'Tài':'Xỉu'} (${st.a})</div><div class="arrow">→</div>${nx(st.s)}${strip(R.now.runs.slice(-1),st.s,st.a,'')}<div class="ev2">${R.bet[1]?`theo bệt trước đây đúng ${(R.bet[0]/R.bet[1]*100).toFixed(0)}% / ${R.bet[1]} lần`:''}</div></div>`)}
@@ -1048,14 +1074,15 @@ function avgNext(w){ // w: các phiên liên tiếp theo thứ tự, phiên cu�
 const SUMW=15;
 function sumNext(w){const t=sum(w[w.length-1][1]),v=[];
   for(let j=0;j<w.length-1;j++)if(w[j+1][0]===w[j][0]+1&&sum(w[j][1])===t)v.push(sum(w[j+1][1]));
-  const T=v.filter(x=>x>=11).length;return {t,v,T,X:v.length-T,p:T>v.length-T?1:T<v.length-T?0:null}}
+  const T=v.filter(x=>x>=11).length;return {t,v,T,X:v.length-T,p:v.length<SUM_MIN?null:T>v.length-T?1:T<v.length-T?0:null}}
+const SUM_MIN=5; // gặp dưới 5 lần thì chưa chọn (cả lúc hiện và lúc chạy thử)
 function sumBlock(all){
   const w=all.slice(-SUMW),R=sumNext(w);let h=0,n=0;
   for(let k=SUMW;k<all.length;k++){if(all[k][0]!==all[k-1][0]+1)continue;const Q=sumNext(all.slice(k-SUMW,k));if(Q.p==null)continue;n++;if(Q.p===(sum(all[k][1])>=11?1:0))h++}
-  SIG.sum={name:'Sau tổng vừa ra',pick:R.p,h,n,ev:R.v.length?`tổng ${R.t} gặp ${R.v.length} lần: T ${R.T} · X ${R.X}`:`chưa gặp tổng ${R.t} trong ${w.length} phiên`};
+  SIG.sum={name:'Sau tổng vừa ra',pick:R.p,h,n,ev:R.v.length?`tổng ${R.t} gặp ${R.v.length} lần: T ${R.T} · X ${R.X}${R.v.length<SUM_MIN?` (dưới ${SUM_MIN} lần – chưa chọn)`:''}`:`chưa gặp tổng ${R.t} trong ${w.length} phiên`};
   const vals=R.v.slice().reverse().map(x=>`<b class="tv ${x>=11?'tt':'tx'}">${x>=11?'T':'X'} ${x}</b>`).join('');
-  const nx=R.p==null?'<span class="nxt na">Hoà</span>':`<span class="nxt ${R.p?'t':'x'}">${R.p?'TÀI':'XỈU'}</span>`;
-  const bt=n?`Cách này trên toàn bộ dữ liệu: đúng ${h}/${n} lần (${(h/n*100).toFixed(0)}%) ${n<30?'<span class="chip w">Chưa đủ dữ liệu</span>':Math.abs((h/n-.5)/Math.sqrt(.25/n))<2?'<span class="chip n">Không hơn đoán bừa</span>':'<span class="chip a">Lệch khỏi may rủi, cần thêm dữ liệu để chắc</span>'}`:'Chưa có lần nào để chạy thử';
+  const nx=R.p==null?`<span class="nxt na">${R.v.length<SUM_MIN?'Chưa đủ':'Hoà'}</span>`:`<span class="nxt ${R.p?'t':'x'}">${R.p?'TÀI':'XỈU'}</span>`;
+  const bt=n?`Cách này trên toàn bộ dữ liệu (chỉ tính khi gặp ≥ ${SUM_MIN} lần): đúng ${h}/${n} lần (${(h/n*100).toFixed(0)}%) ${lechChip(h,n)}`:'Chưa có lần nào để chạy thử';
   return `<h3 class="h3">Sau tổng vừa ra</h3><div class="avh">Phiên gần nhất tổng <b class="tv ${R.t>=11?'tt':'tx'}">${R.t>=11?'T':'X'} ${R.t}</b> · xét ${w.length} phiên gần nhất</div>
 <div class="avs"><div><div class="avl">${R.v.length?`Gặp tổng ${R.t} ${R.v.length} lần, phiên sau ra (gần → xa):`:`<b class="neverr">Chưa gặp tổng ${R.t} trong ${w.length} phiên</b>`}</div><div class="tvl">${vals}</div>${R.v.length?`<div class="avn">Tài <b>${R.T}</b> · Xỉu <b>${R.X}</b></div>`:''}</div><div class="arrow">→</div>${nx}</div>
 <div class="ev2">${bt}</div>`;
@@ -1065,38 +1092,83 @@ function renderAvg(all){
   if(all.length<2){el.innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';return}
   const w=all.slice(-AVGW),R=avgNext(w),ok=R.every(r=>r.m!=null),S=R.reduce((a,r)=>a+(r.m??3.5),0),pred=S>=10.5?1:0;
   let h=0,n=0;
-  for(let k=AVGW;k<all.length;k++){if(all[k][0]!==all[k-1][0]+1)continue;const Q=avgNext(all.slice(k-AVGW,k));if(!Q.every(r=>r.m!=null))continue;n++;if((Q.reduce((a,r)=>a+r.m,0)>=10.5?1:0)===(sum(all[k][1])>=11?1:0))h++}
+  for(let k=AVGW;k<all.length;k++){if(all[k][0]!==all[k-1][0]+1)continue;const Q=avgNext(all.slice(k-AVGW,k));n++;if((Q.reduce((a,r)=>a+(r.m??3.5),0)>=10.5?1:0)===(sum(all[k][1])>=11?1:0))h++}
   const f2=x=>x.toFixed(2).replace('.',',');SIG.avg={name:'Trung bình sau mặt vừa ra',pick:pred,h,n,ev:`tổng trung bình ${f2(S)} ${S>=10.5?'≥':'<'} 10,5`};
   const rows=R.map((r,i)=>`<div class="avr"><span class="die ${COL[i]}">${r.f}</span><div class="avt"><b>XN${i+1} ra ${r.f}</b> · ${r.v.length?`gặp ${r.v.length} lần, lần sau ra (gần → xa): <span class="avv">${r.v.slice().reverse().join(' · ')}</span>`:'<b class="neverr">chưa gặp trong '+w.length+' phiên</b> (tạm tính 3,5)'}</div><div class="avm">${r.m!=null?f2(r.m):'3,5'}</div></div>`).join('');
-  const bt=n?`Cách này trên toàn bộ dữ liệu: đúng ${h}/${n} lần (${(h/n*100).toFixed(0)}%) ${n<30?`<span class="chip w">Chưa đủ dữ liệu</span>`:Math.abs((h/n-.5)/Math.sqrt(.25/n))<2?'<span class="chip n">Không hơn đoán bừa</span>':'<span class="chip a">Lệch khỏi may rủi, cần thêm dữ liệu để chắc</span>'}`:'Chưa có lần nào để chạy thử';
+  const bt=n?`Cách này trên toàn bộ dữ liệu: đúng ${h}/${n} lần (${(h/n*100).toFixed(0)}%) ${lechChip(h,n)}`:'Chưa có lần nào để chạy thử';
   el.innerHTML=`<div class="avh">Phiên gần nhất <b>#${esc(String(w[w.length-1][0]))}</b> ${chips(w[w.length-1][1])} · xét ${w.length} phiên gần nhất</div>${rows}
 <div class="avs"><div><div class="avl">Tổng trung bình</div><div class="avn">${R.map(r=>r.m!=null?f2(r.m):'3,5').join(' + ')} = <b>${f2(S)}</b></div></div><div class="arrow">→</div><span class="nxt ${pred?'t':'x'}">${pred?'TÀI':'XỈU'}</span></div>
-<div class="ev2">${S>=10.5?'≥':'<'} 10,5 nên ${pred?'Tài':'Xỉu'}${ok?'':' · có viên chưa đủ dữ liệu'} · ${bt}</div>`+sumBlock(all);
+<div class="ev2">Quy tắc kinh nghiệm: tổng trung bình ${S>=10.5?'≥':'<'} 10,5 thì chọn ${pred?'Tài':'Xỉu'} (đây là trung bình, không phải xác suất)${ok?'':' · có viên chưa đủ dữ liệu'} · ${bt}</div>`+sumBlock(all);
+}
+/* ---------- Kiểm chứng walk-forward: học dần theo thời gian, đoán phiên sau rồi mới xem kết quả ---------- */
+// Mô hình chuỗi k: P(Tài | k kết quả trước) = (nT+α)/(n+2α), đếm từ quá khứ; không nối chuỗi qua chỗ thiếu số phiên.
+function walkForward(all,alphas){
+  const KS=[1,2,3,4,5],steps=[];let h=[],prev=null;const cnt=KS.map(()=>new Map());let fT=0,fN=0;
+  for(const [p,d] of all){
+    if(prev!==null&&p!==prev+1)h=[];
+    const y=sum(d)>=11?1:0;
+    if(h.length>=5)steps.push({y,fr:[fT,fN],c:KS.map((k,i)=>{const c=cnt[i].get(h.slice(-k).join(''));return c?[c[1],c[0]]:[0,0]})});
+    KS.forEach((k,i)=>{if(h.length>=k){const key=h.slice(-k).join(''),c=cnt[i].get(key)||[0,0];c[y]++;cnt[i].set(key,c)}});
+    fT+=y;fN++;h.push(y);prev=p;
+  }
+  const ll=(pr,y)=>-Math.log(y?pr:1-pr),cut=Math.floor(steps.length*0.7);
+  // chọn α trên phần học (70% đầu) theo log loss của mô hình chuỗi 3
+  let best=ALPHA,bl=Infinity;
+  if(cut>=50)for(const a of alphas){let L=0;for(let i=0;i<cut;i++){const [T,N0]=[steps[i].c[2][0],steps[i].c[2][0]+steps[i].c[2][1]];L+=ll((T+a)/(N0+2*a),steps[i].y)}if(L<bl){bl=L;best=a}}
+  const test=steps.slice(cut),models=[{n:'50/50 (mốc)',f:()=>.5},{n:'Tần suất Tài',f:s=>(s.fr[0]+best)/(s.fr[1]+2*best)}].concat(KS.map((k,i)=>({n:`Chuỗi ${k} phiên`,f:s=>(s.c[i][0]+best)/(s.c[i][0]+s.c[i][1]+2*best)})));
+  const res=models.map(m=>{let br=0,L=0,acc=0,dl=[];test.forEach(s=>{const pr=m.f(s);br+=(pr-s.y)**2;const l=ll(pr,s.y);L+=l;dl.push(l-Math.log(2));if((pr>.5?1:pr<.5?0:-1)===s.y)acc++});
+    const n=test.length||1,md=L/n-Math.log(2),sd=Math.sqrt(dl.reduce((a,x)=>a+(x-md)**2,0)/Math.max(1,n-1)),ci=1.96*sd/Math.sqrt(n);
+    return {n:m.n,N:test.length,acc:acc/n,brier:br/n,ll:L/n,d:md,ci}});
+  return {alpha:best,train:cut,res};
+}
+/* ---------- Nhật ký dự báo: ghi xác suất TRƯỚC khi có kết quả, chấm khi phiên đó được lưu ---------- */
+const LOG_KEY=()=>'xucxac.dubao'+KS;
+function logForecast(all,pr,pk){
+  let L;try{L=JSON.parse(localStorage.getItem(LOG_KEY())||'null')}catch(e){}
+  if(!L||!L.e)L={v:1,e:{}};
+  if(all.length){const nxt=all[all.length-1][0]+1;if(!L.e[nxt]&&!store.has(nxt)){L.e[nxt]={pr:+pr.toFixed(4),pk,t:Date.now(),a:ALPHA};
+    const ks=Object.keys(L.e);if(ks.length>5000)ks.sort((a,b)=>a-b).slice(0,ks.length-5000).forEach(k=>delete L.e[k]);
+    try{localStorage.setItem(LOG_KEY(),JSON.stringify(L))}catch(e){}}}
+  let n=0,br=0,ll=0,ph=0,pn=0;
+  for(const k in L.e){const d=store.get(Number(k));if(!d)continue;const y=sum(d)>=11?1:0,f=L.e[k];n++;br+=(f.pr-y)**2;ll+=-Math.log(y?f.pr:1-f.pr);if(f.pk===0||f.pk===1){pn++;if(f.pk===y)ph++}}
+  return {n,br:n?br/n:null,ll:n?ll/n:null,ph,pn};
 }
 /* ---------- Tổng hợp dự đoán: gom phiếu các cách tính ---------- */
-let SIG={};
-function renderSig(){
+let SIG={},WF=null;
+function renderSig(all){
   const el=$('#sig');if(!el)return;
   const L=['runc','runh','cyc','bet','pat','avg','sum'].map(k=>SIG[k]).filter(Boolean);
   if(!L.length){el.innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';return}
-  const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};if(x.n<30)return {t:`ít dữ liệu (${x.n} lần)`,c:'g',z:0};const z=(x.h/x.n-.5)/Math.sqrt(.25/x.n);
-    return {t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${z>=3?'hơn đoán bừa':z<=-3?'kém đoán bừa':'≈ đoán bừa'}`,c:z>=3?'ok':z<=-3?'bad':'g',z}};
+  const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};const r=lech(x.h,x.n);
+    return {t:x.n<MIN_N?r.t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${r.t}`,c:r.c==='a'?'ok':r.c==='b'?'bad':'g',z:r.z}};
   let T=0,X=0,wT=0,wX=0,nRel=0;
   const rows=L.map(x=>{const r=rel(x);if(x.pick===1)T++;else if(x.pick===0)X++;
-    if(r.z>=3&&x.pick!=null){nRel++;if(x.pick)wT+=r.z;else wX+=r.z}
+    if(r.z>=Z_LECH&&x.pick!=null){nRel++;if(x.pick)wT+=r.z;else wX+=r.z}
     const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}">${x.pick?'TÀI':'XỈU'}</span>`;
     return `<div class="sgr"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`}).join('');
-  let fin,why;
-  if(nRel){fin=wT>wX?1:wX>wT?0:null;why=`Dựa trên ${nRel} cách đang thắng nhiều hơn đoán bừa (đã kiểm chứng trên dữ liệu cũ).`}
-  else{fin=T>X?1:X>T?0:null;why='Đếm phiếu đơn thuần. Chưa cách nào thắng hơn đoán bừa, nên khả năng đúng vẫn ≈ 50%.'}
-  const big=fin==null?'<span class="sgbig na">HOÀ</span>':`<span class="sgbig ${fin?'tt':'tx'}">${fin?'TÀI':'XỈU'}</span>`;
+  // chỉ đưa ra lựa chọn khi có cách lệch rõ (cùng ngưỡng với Cảnh báo bất thường); không thì "chưa có tín hiệu"
+  const fin=nRel?(wT>wX?1:wX>wT?0:null):null;
+  const why=nRel?`${nRel} cách lệch rõ trên dữ liệu cũ (|z| ≥ ${Z_LECH.toFixed(2)}). Dữ liệu cũ chưa chắc đúng với phiên mới – xem Kiểm chứng bên dưới.`
+    :`Chưa cách nào lệch rõ khỏi may rủi trên dữ liệu cũ, nên không đưa ra lựa chọn. Khả năng mỗi bên ≈ 50%.`;
+  const big=fin==null?'<span class="sgbig na sm">CHƯA CÓ TÍN HIỆU</span>':`<span class="sgbig ${fin?'tt':'tx'}">${fin?'TÀI':'XỈU'}</span>`;
+  // xác suất mô hình (chuỗi 3 phiên, làm trơn Bayes) – ghi vào nhật ký trước khi có kết quả
+  const s3=patternStats(all,3),pr=s3.c?smoothP(s3.c[1],s3.c[0]):.5;
+  const lg=logForecast(all,pr,fin);
+  const f3=x=>x==null?'–':x.toFixed(3).replace('.',',');
+  const base=WF.res[0],tb=WF.res.map(r=>{const good=r.d+r.ci<0,bad=r.d-r.ci>0;return `<tr><td>${esc(r.n)}</td><td class="num">${r.N}</td><td class="num">${r===base?'–':(r.acc*100).toFixed(1)+'%'}</td><td class="num">${f3(r.brier)}</td><td class="num">${f3(r.ll)}</td><td>${r===base?'mốc so sánh':good?'<span class="diff">tốt hơn 50/50</span>':bad?'<span class="same">kém hơn 50/50</span>':'<span class="same">không khác 50/50</span>'}</td></tr>`}).join('');
+  const [lo,hi]=wilson(lg.ph,lg.pn);
   const tot=T+X||1;
-  el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${nRel?'ok':'low'}">Độ tin cậy: ${nRel?'có cơ sở':'thấp'}</div></div>
-<div class="sgvote"><div class="sgvl"><b>TÀI ${T}</b><b>XỈU ${X}</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T?Math.round(T/tot*100)+'%':''}</i><i class="mx" style="flex:${X||.0001}">${X?Math.round(X/tot*100)+'%':''}</i></div><p class="bt2">${why}</p></div></div>
-<div class="sgl">${rows}</div>`;
+  el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${nRel?'ok':'low'}">${nRel?`${nRel} cách lệch rõ`:'mỗi bên ≈ 50%'}</div></div>
+<div class="sgvote"><div class="sgvl"><b>TÀI ${T} phiếu</b><b>XỈU ${X} phiếu</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T||''}</i><i class="mx" style="flex:${X||.0001}">${X||''}</i></div><p class="bt2">Số phiếu của ${L.length} cách tính (các cách dùng chung dữ liệu nên phiếu không độc lập – <b>không phải xác suất</b>). ${why} Mô hình chuỗi 3 phiên làm trơn: P(Tài) ≈ ${pct0(pr)}.</p></div></div>
+<div class="sgl">${rows}</div>
+<details class="wf"><summary>Kiểm chứng: nhật ký dự báo ${lg.n?`· ${lg.n} phiên đã chấm · Brier ${f3(lg.br)} (50/50: 0,250)`:'· chưa có phiên nào được chấm'}</summary>
+<p class="bt2"><b>Nhật ký dự báo</b> (ghi P(Tài) trước khi phiên đó có kết quả, máy này, kho này): ${lg.n?`${lg.n} phiên · Brier ${f3(lg.br)} · log loss ${f3(lg.ll)} (mốc 50/50: 0,250 và 0,693; nhỏ hơn là tốt hơn)${lg.pn?` · khi có lựa chọn: đúng ${lg.ph}/${lg.pn} (${pct0(lg.ph/lg.pn)}, khoảng tin cậy 95%: ${pct0(lo)}–${pct0(hi)})`:' · chưa có lần nào app đưa ra lựa chọn'}`:'chưa có phiên nào được chấm. Mỗi lần lưu ảnh mới, phiên ngay sau sẽ được ghi dự báo trước rồi chấm khi có kết quả.'}</p>
+<p class="bt2"><b>Chạy thử walk-forward trên dữ liệu đã lưu</b>: học trên ${WF.train.toLocaleString('vi-VN')} phiên đầu (chọn α = ${WF.alpha} ở phần này), kiểm tra trên ${base.N.toLocaleString('vi-VN')} phiên sau, mọi mô hình cùng một tập phiên. "Tốt hơn 50/50" chỉ khi log loss thấp hơn mốc cả khi tính sai số 95%.</p>
+<table class="tbl"><tr><th>Mô hình</th><th class="num">Số phiên</th><th class="num">Đúng</th><th class="num">Brier</th><th class="num">Log loss</th><th>So với 50/50</th></tr>${tb}</table></details>`;
 }
 function renderBT(all){
-  SIG={};renderPat(all);renderRun(all);renderAvg(all);renderSig();
+  {const key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:0);if(!WF||WF.key!==key)WF=Object.assign(walkForward(all,[0.5,2,5,10,20,50]),{key});ALPHA=WF.alpha}
+  SIG={};renderPat(all);renderRun(all);renderAvg(all);renderSig(all);
   const tx=TX.map(()=>[0,0]),di=DIE.map(()=>[0,0]);
   let hT=[],hD=[],prev=null;
   for(const [p,d] of all){
@@ -1127,6 +1199,16 @@ function renderAnomaly(all,B){
   if(N>=MIN){const t=all.filter(([,d])=>sum(d)>=11).length;prop('Tỉ lệ Tài',t,N,.5);
     [0,1,2].forEach(i=>{const c=[0,0,0,0,0,0];all.forEach(([,d])=>c[d[i]-1]++);const e=N/6,chi=c.reduce((s,o)=>s+(o-e)**2/e,0);tests.push({name:`Mặt xúc xắc ${i+1} lệch`,p:pChi5(chi),txt:`χ² = ${chi.toFixed(1)}`})});
     if(B.v>0)tests.push({name:'Chuỗi Tài/Xỉu (bệt/đảo bất thường)',p:pTwo((B.R-B.mu)/Math.sqrt(B.v)),txt:`${B.R} chuỗi, kỳ vọng ${B.mu.toFixed(0)}`});}
+  // 1b. tự tương quan Tài/Xỉu (độ trễ 1–5, chỉ trong đoạn liền mạch), tương quan giữa các viên, tỉ lệ bộ ba
+  if(N>=MIN){
+    for(let L=1;L<=5;L++){let sxy=0,n=0;const y=all.map(([,d])=>sum(d)>=11?1:-1);
+      for(let i=L;i<N;i++){if(all[i][0]-all[i-L][0]!==L)continue;sxy+=y[i]*y[i-L];n++}
+      if(n>=MIN){const r=sxy/n,z=r*Math.sqrt(n);tests.push({name:`Tự tương quan Tài/Xỉu cách ${L} phiên`,p:pTwo(z),txt:`r = ${r.toFixed(3)} trên ${n} cặp`})}}
+    [[0,1],[0,2],[1,2]].forEach(([a,b])=>{let sa=0,sb=0,saa=0,sbb=0,sab=0;all.forEach(([,d])=>{sa+=d[a];sb+=d[b];saa+=d[a]*d[a];sbb+=d[b]*d[b];sab+=d[a]*d[b]});
+      const cov=sab/N-(sa/N)*(sb/N),r=cov/Math.sqrt((saa/N-(sa/N)**2)*(sbb/N-(sb/N)**2)||1),z=r*Math.sqrt(N);
+      tests.push({name:`Tương quan viên ${a+1} – viên ${b+1}`,p:pTwo(z),txt:`r = ${r.toFixed(3)}`})});
+    const tri=all.filter(([,d])=>d[0]===d[1]&&d[1]===d[2]).length;prop('Tỉ lệ bộ ba (3 viên giống nhau)',tri,N,6/216);
+  }
   // 2. chiến thuật soi cầu
   TX.forEach((s,j)=>prop(s.n,B.tx[j][0],B.tx[j][1],.5));
   DIE.forEach((s,j)=>prop(s.n,B.di[j][0],B.di[j][1],1/6));
@@ -1136,14 +1218,15 @@ function renderAnomaly(all,B){
   // Holm–Bonferroni ở mức 1%
   const M=tests.length,sorted=tests.slice().sort((a,b)=>a.p-b.p),hit=[];
   for(let i=0;i<M;i++){if(sorted[i].p<=0.01/(M-i))hit.push(sorted[i]);else break}
-  const need=Math.max(0,2500-N),pct=Math.min(100,N/2500*100);
-  const meter=`<div class="am"><div class="acc"><i style="width:${pct.toFixed(0)}%"></i></div><div class="sub2">Dữ liệu: ${N.toLocaleString('vi-VN')} phiên${need?` · nên có ít nhất 2.500 phiên để kết luận chắc (còn thiếu ${need.toLocaleString('vi-VN')})`:' · đủ để kết luận'}</div></div>`;
+  // sai số 95% của tỉ lệ Tài quanh 50% (không đặt mốc cứng: càng nhiều phiên sai số càng nhỏ)
+  const moe=N?1.96*Math.sqrt(.25/N)*100:100,pct=Math.min(100,N/2500*100),tri=all.filter(([,d])=>d[0]===d[1]&&d[1]===d[2]).length;
+  const meter=`<div class="am"><div class="acc"><i style="width:${pct.toFixed(0)}%"></i></div><div class="sub2">Dữ liệu: ${N.toLocaleString('vi-VN')} phiên · sai số 95% của tỉ lệ Tài khoảng ±${moe.toFixed(1).replace('.',',')} điểm % · bộ ba: ${tri} phiên (${N?(tri/N*100).toFixed(1).replace('.',','):0}%, lý thuyết 2,8%). Lệch nhỏ hơn sai số là chưa nói lên gì.</div></div>`;
   if(!M){el.innerHTML=`<div class="anok"><b>Chưa đủ dữ liệu để kiểm tra.</b> Cần ít nhất ${MIN} phiên.</div>`+meter;return}
   if(hit.length){
     el.innerHTML=`<div class="anbad"><b>⚠ Phát hiện ${hit.length} dấu hiệu lệch khỏi may rủi</b><ul>${hit.slice(0,6).map(t=>`<li><b>${esc(t.name)}</b>: ${esc(t.txt)}</li>`).join('')}${hit.length>6?`<li>… và ${hit.length-6} dấu hiệu khác</li>`:''}</ul><div class="sub2">Đã trừ hao việc thử ${M} cách cùng lúc. Hãy xem dấu hiệu còn giữ được khi dữ liệu tăng gấp đôi rồi mới tin.</div></div>`+meter;
   }else{
     const b=sorted[0];
-    el.innerHTML=`<div class="anok"><b>✓ Chưa phát hiện quy luật nào.</b> Đã kiểm tra ${M} cách (tỉ lệ Tài/Xỉu, từng mặt xúc xắc, chuỗi bệt/đảo và các kiểu cầu) – tất cả đều trong mức may rủi.</div><div class="sub2">Gần ngưỡng nhất: ${esc(b.name)} (${esc(b.txt)}).</div>`+meter;
+    el.innerHTML=`<div class="anok"><b>✓ Chưa phát hiện quy luật nào.</b> Đã kiểm tra ${M} cách (tỉ lệ Tài/Xỉu, từng mặt xúc xắc, bộ ba, chuỗi bệt/đảo, tự tương quan, tương quan giữa các viên và các kiểu cầu) – tất cả đều trong mức may rủi.</div><div class="sub2">Gần ngưỡng nhất: ${esc(b.name)} (${esc(b.txt)}).</div>`+meter;
   }
 }
 
