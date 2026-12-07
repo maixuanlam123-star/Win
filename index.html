@@ -450,7 +450,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · d (đọc chắc số phiên Kho 2)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · e (đánh giá mô hình: logistic, tập khoá, đối chứng)</div>
 </div>
 </details></section>
 </div></main>
@@ -1105,24 +1105,58 @@ function renderAvg(all){
 }
 /* ---------- Kiểm chứng walk-forward: học dần theo thời gian, đoán phiên sau rồi mới xem kết quả ---------- */
 // Mô hình chuỗi k: P(Tài | k kết quả trước) = (nT+α)/(n+2α), đếm từ quá khứ; không nối chuỗi qua chỗ thiếu số phiên.
-function walkForward(all,alphas){
-  const KS=[1,2,3,4,5],steps=[];let h=[],prev=null;const cnt=KS.map(()=>new Map());let fT=0,fN=0;
+// Đợt 3: tập xác thực + tập kiểm tra cuối KHOÁ (chỉ phiên sau mốc khoá), hồi quy logistic, bootstrap theo khối, độ ổn định, đối chứng ngẫu nhiên.
+const WF_B=1000,WF_BL=20,WF_K=5,WF_NMIN=300,LOCK_KEY=()=>'xucxac.khoa'+KS;
+function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function wfSteps(all){
+  const KS5=[1,2,3,4,5],steps=[];let h=[],prev=null;const cnt=KS5.map(()=>new Map());let fT=0,fN=0;
   for(const [p,d] of all){
     if(prev!==null&&p!==prev+1)h=[];
     const y=sum(d)>=11?1:0;
-    if(h.length>=5)steps.push({y,fr:[fT,fN],c:KS.map((k,i)=>{const c=cnt[i].get(h.slice(-k).join(''));return c?[c[1],c[0]]:[0,0]})});
-    KS.forEach((k,i)=>{if(h.length>=k){const key=h.slice(-k).join(''),c=cnt[i].get(key)||[0,0];c[y]++;cnt[i].set(key,c)}});
+    if(h.length>=5)steps.push({p,y,fr:[fT,fN],h:h.slice(-5),c:KS5.map((k,i)=>{const c=cnt[i].get(h.slice(-k).join(''));return c?[c[1],c[0]]:[0,0]})});
+    KS5.forEach((k,i)=>{if(h.length>=k){const key=h.slice(-k).join(''),c=cnt[i].get(key)||[0,0];c[y]++;cnt[i].set(key,c)}});
     fT+=y;fN++;h.push(y);prev=p;
   }
-  const ll=(pr,y)=>-Math.log(y?pr:1-pr),cut=Math.floor(steps.length*0.7);
-  // chọn α trên phần học (70% đầu) theo log loss của mô hình chuỗi 3
-  let best=ALPHA,bl=Infinity;
-  if(cut>=50)for(const a of alphas){let L=0;for(let i=0;i<cut;i++){const [T,N0]=[steps[i].c[2][0],steps[i].c[2][0]+steps[i].c[2][1]];L+=ll((T+a)/(N0+2*a),steps[i].y)}if(L<bl){bl=L;best=a}}
-  const test=steps.slice(cut),models=[{n:'50/50 (mốc)',f:()=>.5},{n:'Tần suất Tài',f:s=>(s.fr[0]+best)/(s.fr[1]+2*best)}].concat(KS.map((k,i)=>({n:`Chuỗi ${k} phiên`,f:s=>(s.c[i][0]+best)/(s.c[i][0]+s.c[i][1]+2*best)})));
-  const res=models.map(m=>{let br=0,L=0,acc=0,dl=[];test.forEach(s=>{const pr=m.f(s);br+=(pr-s.y)**2;const l=ll(pr,s.y);L+=l;dl.push(l-Math.log(2));if((pr>.5?1:pr<.5?0:-1)===s.y)acc++});
-    const n=test.length||1,md=L/n-Math.log(2),sd=Math.sqrt(dl.reduce((a,x)=>a+(x-md)**2,0)/Math.max(1,n-1)),ci=1.96*sd/Math.sqrt(n);
-    return {n:m.n,N:test.length,acc:acc/n,brier:br/n,ll:L/n,d:md,ci}});
-  return {alpha:best,train:cut,res};
+  return steps;
+}
+const ll=(pr,y)=>-Math.log(y?pr:1-pr);
+function pickAlpha(tr,alphas){let best=ALPHA,bl=Infinity;if(tr.length>=50)for(const a of alphas){let L=0;for(const s of tr){const T=s.c[2][0],N0=T+s.c[2][1];L+=ll((T+a)/(N0+2*a),s.y)}if(L<bl){bl=L;best=a}}return best}
+// hồi quy logistic: hệ số chặn + 5 kết quả gần nhất (±1); phạt L2 nhẹ; học CHỈ trên phần học
+function fitLogit(tr){
+  const w=[0,0,0,0,0,0],n=tr.length;if(n<50)return{f:()=>.5,w};
+  const X=tr.map(s=>[1].concat(s.h.map(v=>v?1:-1)));
+  for(let it=0;it<300;it++){const g=[0,0,0,0,0,0];for(let i=0;i<n;i++){const x=X[i];let z=0;for(let j=0;j<6;j++)z+=x[j]*w[j];const e=1/(1+Math.exp(-z))-tr[i].y;for(let j=0;j<6;j++)g[j]+=e*x[j]}for(let j=0;j<6;j++)w[j]-=0.5*(g[j]/n+(j?w[j]/n:0))}
+  return{w,f:s=>{let z=w[0];for(let j=0;j<5;j++)z+=w[j+1]*(s.h[j]?1:-1);return 1/(1+Math.exp(-z))}};
+}
+function mkModels(tr,alphas){
+  const a=pickAlpha(tr,alphas),lg=fitLogit(tr);
+  return{alpha:a,models:[{n:'50/50 (mốc)',f:()=>.5},{n:'Tần suất Tài',f:s=>(s.fr[0]+a)/(s.fr[1]+2*a)}].concat([1,2,3,4,5].map((k,i)=>({n:`Chuỗi ${k} phiên`,f:s=>(s.c[i][0]+a)/(s.c[i][0]+s.c[i][1]+2*a)})),[{n:'Hồi quy logistic',f:lg.f}])};
+}
+// chấm trên một tập: Brier, log loss, độ lệch so với 50/50 + khoảng tin cậy bootstrap theo khối (ghép cặp, seed cố định → tái lập được)
+function score(models,set,seed,conf){
+  const n=set.length,ln2=Math.log(2);if(!n)return models.map(m=>({n:m.n,N:0}));
+  const D=models.map(m=>{let br=0,L=0,acc=0;const dl=new Float64Array(n);set.forEach((s,i)=>{const pr=m.f(s);br+=(pr-s.y)**2;const l=ll(pr,s.y);L+=l;dl[i]=l-ln2;if((pr>.5?1:pr<.5?0:-1)===s.y)acc++});return{n:m.n,N:n,acc:acc/n,brier:br/n,ll:L/n,d:L/n-ln2,dl}});
+  const bl=Math.min(WF_BL,n),nb=Math.ceil(n/bl),r=rng(seed),bs=D.map(()=>new Float64Array(WF_B));
+  const PS=D.map(x=>{const c=new Float64Array(n+1);for(let j=0;j<n;j++)c[j+1]=c[j]+x.dl[j];return c}),st=new Int32Array(nb);
+  for(let b=0;b<WF_B;b++){for(let k=0;k<nb;k++)st[k]=Math.floor(r()*(n-bl+1));PS.forEach((c,i)=>{let t=0;for(let k=0;k<nb;k++)t+=c[st[k]+bl]-c[st[k]];bs[i][b]=t/(nb*bl)})}
+  const q=(1-conf)/2;
+  D.forEach((x,i)=>{const v=Array.from(bs[i]).sort((a,b)=>a-b);x.lo=v[Math.max(0,Math.floor(q*WF_B))];x.hi=v[Math.min(WF_B-1,Math.ceil((1-q)*WF_B)-1)];
+    // độ ổn định: chia tập thành 5 khúc liên tiếp, đếm khúc mà mô hình có log loss thấp hơn 50/50
+    let g=0;for(let k=0;k<WF_K;k++){const a0=Math.floor(k*n/WF_K),a1=Math.floor((k+1)*n/WF_K);let t=0;for(let j=a0;j<a1;j++)t+=x.dl[j];if(a1>a0&&t<-1e-12)g++}x.st=g;delete x.dl});
+  return D;
+}
+function walkForward(all,alphas){
+  const steps=wfSteps(all),cov=all.length?steps.length/all.length:0,last=all.length?all[all.length-1][0]:0;
+  // mốc khoá: lần đầu chạy bản này thì khoá tại phiên cuối đang có → tập kiểm tra cuối chỉ gồm phiên về SAU, chưa ai nhìn thấy
+  let lock=null;try{lock=JSON.parse(localStorage.getItem(LOCK_KEY())||'null')}catch(e){}
+  if(!lock&&last){lock={p:last,t:Date.now()};try{localStorage.setItem(LOCK_KEY(),JSON.stringify(lock))}catch(e){}}
+  const dev=steps.filter(s=>s.p<=lock.p),fin=steps.filter(s=>s.p>lock.p),cut=Math.floor(dev.length*0.7);
+  const A=mkModels(dev.slice(0,cut),alphas),val=score(A.models,dev.slice(cut),1234+KHO,1-0.05/(A.models.length-1));
+  const B=mkModels(dev,alphas),fz=score(B.models,fin,4321+KHO,1-0.05/(B.models.length-1));
+  // đối chứng: dữ liệu giả cùng số phiên, xúc xắc công bằng, chạy y hệt phần xác thực
+  const r=rng(777+KHO),fake=[];for(let i=0;i<all.length;i++)fake.push([i+1,[1+Math.floor(r()*6),1+Math.floor(r()*6),1+Math.floor(r()*6)]]);
+  const fs=wfSteps(fake),fc=Math.floor(fs.length*0.7),C=mkModels(fs.slice(0,fc),alphas),ctl=score(C.models,fs.slice(fc),99+KHO,1-0.05/(C.models.length-1));
+  return{alpha:A.alpha,train:cut,res:val,fin:fz,finAlpha:B.alpha,lock,cov,nSteps:steps.length,ctl};
 }
 /* ---------- Nhật ký dự báo ----------
    Mô hình CỐ ĐỊNH (chuỗi 3 phiên, làm trơn Bayes với α chốt lúc bắt đầu nhật ký):
@@ -1166,7 +1200,7 @@ function logCsv(){let L;try{L=JSON.parse(localStorage.getItem(LOG_KEY())||'null'
   return 'phien,cach_ghi,p_tai,lua_chon_tong_hop,ket_qua,ghi_luc,alpha,mo_hinh\n'+rows.map(p=>{const f=L.e[p],d=store.get(p);
     return `${p},${f.src==='anh'?'theo anh':'truoc ket qua'},${f.pr},${f.pk===1?'Tai':f.pk===0?'Xiu':''},${d?(sum(d)>=11?'Tai':'Xiu'):''},${new Date(f.t).toISOString()},${f.a},${f.mv||''}`}).join('\n')+'\n'}
 /* ---------- Tổng hợp dự đoán: gom phiếu các cách tính ---------- */
-let SIG={},WF=null;
+let SIG={},WF=null;const WFC={};
 function renderSig(all){
   const el=$('#sig');if(!el)return;
   const L=['runc','runh','cyc','bet','pat','avg','sum'].map(k=>SIG[k]).filter(Boolean);
@@ -1186,7 +1220,12 @@ function renderSig(all){
   // xác suất mô hình (chuỗi 3 phiên, làm trơn Bayes) – ghi vào nhật ký trước khi có kết quả
   const lg=logForecast(all,fin)||{n:0,pr:.5,mn:0,pn:0,nt:0,na:0},pr=lg.pr;
   const f3=x=>x==null?'–':x.toFixed(3).replace('.',',');
-  const base=WF.res[0],tb=WF.res.map(r=>{const good=r.d+r.ci<0,bad=r.d-r.ci>0;return `<tr><td>${esc(r.n)}</td><td class="num">${r.N}</td><td class="num">${r===base?'–':(r.acc*100).toFixed(1)+'%'}</td><td class="num">${f3(r.brier)}</td><td class="num">${f3(r.ll)}</td><td>${r===base?'mốc so sánh':good?'<span class="diff">tốt hơn 50/50</span>':bad?'<span class="same">kém hơn 50/50</span>':'<span class="same">không khác 50/50</span>'}</td></tr>`}).join('');
+  const vd=(r,base)=>r===base?'mốc so sánh':r.hi<0?'<span class="diff">tốt hơn 50/50</span>':r.lo>0?'<span class="same">kém hơn 50/50</span>':'<span class="same">không khác 50/50</span>';
+  const mkTb=(R)=>{const base=R[0];return R.map(r=>`<tr><td>${esc(r.n)}</td><td class="num">${r.N}</td><td class="num">${r===base||!r.N?'–':(r.acc*100).toFixed(1)+'%'}</td><td class="num">${f3(r.brier)}</td><td class="num">${f3(r.ll)}</td><td>${r.N?vd(r,base):'–'}</td><td class="num">${r===base||!r.N?'–':r.st+'/'+WF_K}</td></tr>`).join('')};
+  const base=WF.res[0],tb=mkTb(WF.res),fN=WF.fin[0].N,fOK=fN>=WF_NMIN,fWin=fOK&&WF.fin.slice(1).some(r=>r.hi<0);
+  const ctlBad=WF.ctl.slice(1).filter(r=>r.hi<0).length,ctlBest=Math.min(...WF.ctl.slice(1).map(r=>r.d));
+  const TH='<tr><th>Mô hình</th><th class="num">Số phiên</th><th class="num">Đúng</th><th class="num">Brier</th><th class="num">Log loss</th><th>So với 50/50</th><th class="num">Ổn định</th></tr>';
+  const lockD=new Date(WF.lock.t),lockS=`${String(lockD.getDate()).padStart(2,'0')}/${String(lockD.getMonth()+1).padStart(2,'0')}`;
   const [lo,hi]=wilson(lg.ph,lg.pn),[mlo,mhi]=wilson(lg.mh,lg.mn);
   const tot=T+X||1;
   el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${nRel?'ok':'low'}">${nRel?`${nRel} cách lệch rõ`:'mỗi bên ≈ 50%'}</div></div>
@@ -1194,11 +1233,15 @@ function renderSig(all){
 <div class="sgl">${rows}</div>
 <details class="wf" data-k="wf"><summary>Kiểm chứng: nhật ký dự báo ${lg.n?`· ${lg.n.toLocaleString('vi-VN')} phiên đã chấm · Brier ${f3(lg.br)} (50/50: 0,250)${lg.mn?` · đúng ${pct0(lg.mh/lg.mn)}`:''}`:'· chưa có phiên nào được chấm'}</summary>
 <p class="bt2"><b>Nhật ký dự báo</b> (máy này, kho này, tự động; mô hình cố định chuỗi 3 phiên, α = ${lg.alpha??'–'}, từ sau phiên #${lg.start??'–'}): ${lg.n?`<b>${lg.n.toLocaleString('vi-VN')} phiên đã chấm</b> (${lg.na.toLocaleString('vi-VN')} chấm theo ảnh – mỗi phiên chỉ dùng dữ liệu có trước nó; ${lg.nt} ghi trước khi có kết quả) · Brier ${f3(lg.br)} · log loss ${f3(lg.ll)} (mốc 50/50: 0,250 và 0,693; nhỏ hơn là tốt hơn)${lg.mn?` · mô hình đoán đúng ${lg.mh}/${lg.mn} (${pct0(lg.mh/lg.mn)}, khoảng tin cậy 95%: ${pct0(mlo)}–${pct0(mhi)})`:''}${lg.pn?` · ô Tổng hợp đúng ${lg.ph}/${lg.pn} (${pct0(lg.ph/lg.pn)}, ${pct0(lo)}–${pct0(hi)})`:' · ô Tổng hợp chưa đưa lựa chọn lần nào'}`:'chưa có phiên nào được chấm. Từ ảnh lưu tiếp theo, mọi phiên mới trong ảnh sẽ được chấm.'} <button type="button" id="logcsv" class="sbtn">Tải nhật ký CSV</button></p>
-<p class="bt2"><b>Chạy thử walk-forward trên dữ liệu đã lưu</b>: học trên ${WF.train.toLocaleString('vi-VN')} phiên đầu (chọn α = ${WF.alpha} ở phần này), kiểm tra trên ${base.N.toLocaleString('vi-VN')} phiên sau, mọi mô hình cùng một tập phiên. "Tốt hơn 50/50" chỉ khi log loss thấp hơn mốc cả khi tính sai số 95%.</p>
-<table class="tbl"><tr><th>Mô hình</th><th class="num">Số phiên</th><th class="num">Đúng</th><th class="num">Brier</th><th class="num">Log loss</th><th>So với 50/50</th></tr>${tb}</table></details>`;
+<p class="bt2"><b>Trạng thái: ${fWin?'có mô hình vượt 50/50 trên tập kiểm tra cuối – vẫn cần theo dõi tiếp':'Chưa xác nhận khả năng vượt ngẫu nhiên'}</b></p>
+<p class="bt2"><b>Xác thực (walk-forward)</b>: mỗi phiên chỉ dùng dữ liệu có trước nó, không nối chuỗi qua chỗ thiếu số phiên. Học trên ${WF.train.toLocaleString('vi-VN')} phiên đầu (chọn α = ${WF.alpha}, học hệ số logistic ở phần này), chấm trên ${base.N.toLocaleString('vi-VN')} phiên sau, mọi mô hình cùng một tập phiên. Bao phủ: ${WF.nSteps.toLocaleString('vi-VN')}/${all.length.toLocaleString('vi-VN')} phiên được chấm (${pct0(WF.cov)}; phiên ngay sau chỗ thiếu số không đủ 5 phiên trước nên bỏ qua). "Tốt hơn 50/50" chỉ khi log loss thấp hơn mốc cả khi tính sai số 95% đã hiệu chỉnh cho ${WF.res.length-1} mô hình (Bonferroni; bootstrap theo khối ${WF_BL} phiên, ${WF_B} lần). "Ổn định" = số khúc (trong ${WF_K} khúc liên tiếp) mô hình thắng 50/50.</p>
+<table class="tbl">${TH}${tb}</table>
+<p class="bt2"><b>Kiểm tra cuối (khoá)</b>: chỉ các phiên về sau phiên #${WF.lock.p} (khoá ngày ${lockS} trên máy này). Mô hình học xong trên toàn bộ dữ liệu trước mốc (α = ${WF.finAlpha}) rồi chấm, không chỉnh gì theo tập này. Sai số tính như phần xác thực. ${fOK?`${fN.toLocaleString('vi-VN')} phiên.`:`Mới có ${fN.toLocaleString('vi-VN')} phiên – cần ít nhất ${WF_NMIN} phiên mới kết luận.`}</p>
+${fN?`<table class="tbl">${TH}${mkTb(WF.fin)}</table>`:''}
+<p class="bt2"><b>Đối chứng ngẫu nhiên</b>: dữ liệu giả ${all.length.toLocaleString('vi-VN')} phiên do xúc xắc công bằng tung, chạy y hệt phần xác thực → ${ctlBad?`<span class="serr">${ctlBad} mô hình bị báo "tốt hơn" dù dữ liệu không có quy luật</span>`:'không mô hình nào bị báo "tốt hơn 50/50"'} (log loss tốt nhất lệch ${(ctlBest>=0?'+':'')+ctlBest.toFixed(4).replace('.',',')} so với mốc). Kết quả thật chỉ đáng chú ý khi khác hẳn đối chứng này.</p></details>`;
 }
 function renderBT(all){
-  {const key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:0);if(!WF||WF.key!==key)WF=Object.assign(walkForward(all,[0.5,2,5,10,20,50]),{key});ALPHA=WF.alpha}
+  {const key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:0);WF=WFC[KHO];if(!WF||WF.key!==key)WF=WFC[KHO]=Object.assign(walkForward(all,[0.5,2,5,10,20,50]),{key});ALPHA=WF.alpha}
   SIG={};renderPat(all);renderRun(all);renderAvg(all);renderSig(all);
   const tx=TX.map(()=>[0,0]),di=DIE.map(()=>[0,0]);
   let hT=[],hD=[],prev=null;
