@@ -450,7 +450,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · g (Tổng hợp luôn đưa phương án)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · h (chuỗi 3 phiên thành 1 phiếu)</div>
 </div>
 </details></section>
 </div></main>
@@ -1233,12 +1233,17 @@ function logCsv(){let L;try{L=JSON.parse(localStorage.getItem(LOG_KEY())||'null'
 /* ---------- Tổng hợp dự đoán: gom phiếu các cách tính ---------- */
 let SIG={},WF=null,WF_OPEN=false;const WFC={},CTL={};
 document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('wf'))WF_OPEN=e.target.open},true);
-function chain3P(all){if(!all.length)return .5;const a=ALPHA,cnt=new Map();let h=[],prev=null;
-  for(const [p,d] of all){if(prev!==null&&p!==prev+1)h=[];const y=sum(d)>=11?1:0;if(h.length>=3){const k=h.slice(-3).join(''),c=cnt.get(k)||[0,0];c[y]++;cnt.set(k,c)}h.push(y);prev=p}
-  if(h.length<3)return .5;const c=cnt.get(h.slice(-3).join(''))||[0,0];return (c[1]+a)/(c[0]+c[1]+2*a)}
+// mô hình chuỗi 3 phiên (làm trơn Bayes): P(Tài) phiên tới + số lần đoán đúng trong lịch sử (mỗi phiên chỉ dùng dữ liệu trước nó)
+function chain3P(all){const a=ALPHA,cnt=new Map();let h=[],prev=null,hit=0,n=0;
+  for(const [p,d] of all){if(prev!==null&&p!==prev+1)h=[];const y=sum(d)>=11?1:0;
+    if(h.length>=3){const k=h.slice(-3).join(''),c=cnt.get(k)||[0,0],q=(c[1]+a)/(c[0]+c[1]+2*a);if(Math.abs(q-.5)>1e-12){n++;if((q>.5?1:0)===y)hit++}c[y]++;cnt.set(k,c)}
+    h.push(y);prev=p}
+  let pr=.5;if(h.length>=3){const c=cnt.get(h.slice(-3).join(''))||[0,0];pr=(c[1]+a)/(c[0]+c[1]+2*a)}
+  return{pr,h:hit,n}}
 function renderSig(all){
   const el=$('#sig');if(!el)return;const wfOpen=WF_OPEN;
-  const L=['runc','runh','cyc','bet','pat','avg','sum'].map(k=>SIG[k]).filter(Boolean);
+  const C3=chain3P(all);SIG.ch3=all.length?{name:'Mô hình chuỗi 3 phiên',pick:C3.pr>.5?1:C3.pr<.5?0:null,h:C3.h,n:C3.n,ev:`P(Tài) ≈ ${pct0(C3.pr)} (3 kết quả gần nhất, làm trơn)`}:null;
+  const L=['runc','runh','cyc','bet','pat','avg','sum','ch3'].map(k=>SIG[k]).filter(Boolean);
   if(!L.length){el.innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';return}
   const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};const r=lech(x.h,x.n);
     return {t:x.n<MIN_N?r.t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${r.t}`,c:r.c==='a'?'ok':r.c==='b'?'bad':'g',z:r.z}};
@@ -1249,7 +1254,7 @@ function renderSig(all){
     return `<div class="sgr"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`}).join('');
   // chỉ đưa ra lựa chọn khi có cách lệch rõ (cùng ngưỡng với Cảnh báo bất thường); không thì "chưa có tín hiệu"
   // luôn đưa ra phương án: có cách lệch rõ → theo các cách đó; không thì theo đa số phiếu; hoà phiếu → theo mô hình chuỗi 3 phiên
-  const p3=chain3P(all),relPick=nRel?(wT>wX?1:wX>wT?0:null):null;
+  const p3=C3.pr,relPick=nRel?(wT>wX?1:wX>wT?0:null):null;
   const fin=relPick!=null?relPick:T!==X?(T>X?1:0):(p3>.5?1:p3<.5?0:(sum(all[all.length-1][1])>=11?1:0));
   const how=relPick!=null?`${nRel} cách lệch rõ · theo lịch sử, chưa kiểm chứng`:T!==X?`theo đa số phiếu ${Math.max(T,X)}/${T+X} · độ tin ≈ 50%`:`hoà phiếu → theo chuỗi 3 phiên · độ tin ≈ 50%`;
   const why=nRel?`${nRel} cách lệch rõ trên dữ liệu cũ (|z| ≥ ${Z_LECH.toFixed(2)}). Dữ liệu cũ chưa chắc đúng với phiên mới – xem Kiểm chứng bên dưới.`
