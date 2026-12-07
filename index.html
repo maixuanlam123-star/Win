@@ -392,6 +392,7 @@ body.popon{overflow:hidden}
 .popcard>.card{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
 .popcard .fold summary{pointer-events:none;min-height:0}.popcard .fold summary::after{display:none}.popcard .fold summary h2{font-size:16px}
 .popcard .fold details[open]>summary{margin-bottom:8px}
+.kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
 /* Tra lịch sử cầu */
 .lcol{display:contents}.row2{display:flex;flex-direction:column}.row2 .tlc{order:1}.row2 .sigc{order:2}.row2 .tcc{order:3}
 @media (min-width:1100px){.row2{display:grid}.lcol{display:flex;flex-direction:column;gap:10px;min-width:0;align-self:start}.lcol>.card{margin-bottom:0}.row2 .lcol>.tlc{align-self:stretch}}
@@ -523,7 +524,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · n (bấm từng cách tính: tổng hợp + ô chi tiết)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · o (ô số kiểm chứng luôn hiện)</div>
 </div>
 </details></section>
 </div></main>
@@ -1479,8 +1480,7 @@ function renderSig(all){
   el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${relPick!=null?'ok':'low'}">${how}</div></div>
 <div class="sgvote"><div class="sgvl"><b>TÀI ${T} phiếu</b><b>XỈU ${X} phiếu</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T||''}</i><i class="mx" style="flex:${X||.0001}">${X||''}</i></div><p class="bt2">Số phiếu của ${L.length} cách tính (các cách dùng chung dữ liệu nên phiếu không độc lập – <b>không phải xác suất</b>). ${why} Mô hình chuỗi 3 phiên làm trơn: P(Tài) ≈ ${pct0(pr)}.</p></div></div>
 <div class="sgl">${rows}</div>
-<details class="wf" data-k="wf"${wfOpen?' open':''}><summary><span>Kiểm chứng ${lg.n?`· <b>${lg.n.toLocaleString('vi-VN')}</b> phiên đã chấm${lg.mn?` · mô hình đúng <b>${pct0(lg.mh/lg.mn)}</b>`:''}${lg.pn?` · Tổng hợp đúng <b>${lg.ph}/${lg.pn}</b>`:''}`:'· chưa chấm phiên nào'}</span></summary>
-<div class="kcst ${fWin?'ok':''}">${fWin?'CÓ MÔ HÌNH VƯỢT 50/50 tại mốc '+look+' phiên – cần theo dõi tiếp':'CHƯA VƯỢT NGẪU NHIÊN'}</div>
+<div class="kcwrap"><div class="kcst ${fWin?'ok':''}">${fWin?'CÓ MÔ HÌNH VƯỢT 50/50 tại mốc '+look+' phiên – cần theo dõi tiếp':'CHƯA VƯỢT NGẪU NHIÊN'}</div>
 <div class="kcg">
 <div><small>Phiên đã chấm</small><b>${lg.n?lg.n.toLocaleString('vi-VN'):'–'}</b><span>${lg.n?`${lg.nt.toLocaleString('vi-VN')} ghi trước kết quả`:'chưa có'}</span></div>
 <div><small>Mô hình đoán đúng</small><b>${lg.mn?pct0(lg.mh/lg.mn):'–'}</b><span>${lg.mn?`${lg.mh}/${lg.mn} · 95%: ${pct0(mlo)}–${pct0(mhi)}`:'chưa có'}</span></div>
@@ -1489,6 +1489,8 @@ function renderSig(all){
 ${ctl?`<div><small>Đối chứng báo nhầm</small><b>${ctl.bad}/${ctl.sets}</b><span>mong đợi ≤ 5%</span></div>`:''}
 </div>
 ${WF.lockErr?`<p class="serr">${esc(WF.lockErr)}</p>`:''}${lg.saveErr?`<p class="serr">Không lưu được nhật ký dự báo (trình duyệt hết chỗ?) – các phiên mới chưa được ghi.</p>`:''}${WF.changed?'<p class="serr">Dữ liệu trước mốc khoá đã sửa/bổ sung sau khi khoá – tham số vẫn giữ như lúc khoá.</p>':''}
+</div>
+<details class="wf" data-k="wf"${wfOpen?' open':''}><summary><span>Kiểm chứng chi tiết ${lg.n?`· <b>${lg.n.toLocaleString('vi-VN')}</b> phiên đã chấm`:'· chưa chấm phiên nào'} · bảng xác thực, giải thích</span></summary>
 <div class="kcb"><button type="button" id="logcsv" class="sbtn">Tải nhật ký CSV</button><button type="button" id="wfctl" class="sbtn">${ctl?'Chạy lại':'Chạy đối chứng'} 20 bộ</button></div>
 <div class="kch">Xác thực trên dữ liệu đã có · <b>${base.N.toLocaleString('vi-VN')}</b> phiên</div>
 <table class="tbl">${TH}${tb}</table>
