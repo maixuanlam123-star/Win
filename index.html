@@ -446,7 +446,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">02/12 · y (tách chữ số phiên chính xác, hết đọc nhầm khi số tận cùng 1)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · a (an toàn dữ liệu đợt 1)</div>
 </div>
 </details></section>
 </div></main>
@@ -698,30 +698,39 @@ function sorted(){return [...store.entries()].sort((a,b)=>a[0]-b[0])}
 /* ---------- Google Sheet ---------- */
 const WEB_APP_URL='https://script.google.com/macros/s/AKfycbyYGbIrja5i5tqrHFTJuO3ZJT2yLdRUW0lC5Z5aRy7kHZdti2RP5g1-nEzjInJXqgMl4w/exec'; // link Web App Google Apps Script (kết thúc bằng /exec)
 const PW_KEY='xucxac.sheetpw.v1';let PEND_KEY='xucxac.pending.v1'+KS,INIT_KEY='xucxac.sheetinit.v1'+KS;
-let khoOK=KHO===1;
-async function ensureKho(){if(khoOK)return;const j=await api({action:'rev'});if(j.kho!==KHO){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}khoOK=true}
+let kho2OK=false,serverWarn='';
+// K: kho cố định cho cả lần gửi này (đổi kho giữa chừng không làm đổi đích ghi)
+async function ensureKho(K){if(K===1||kho2OK)return;const j=await api({action:'rev',kho:K});if(j.kho!==K){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}kho2OK=true}
 let sheetOn=false,pend={put:{},del:[]},syncing=false,lastSync=null,sheetErr='',lastPull=0,pullAgain=false,lastRev=null,oldServer=false,polling=false;
-const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v);return true}catch(e){return false}};
 function pendLoad(){try{const o=JSON.parse(lsGet(PEND_KEY)||'null');if(o&&o.put&&Array.isArray(o.del))pend=o}catch(e){}}
-function pendSave(){lsSet(PEND_KEY,JSON.stringify(pend))}
+function pendSave(){return lsSet(PEND_KEY,JSON.stringify(pend))}
 const pendN=()=>Object.keys(pend.put).length+pend.del.length;
 async function api(body){
-  const r=await fetch(WEB_APP_URL,{method:'POST',body:JSON.stringify(Object.assign({},body,{key:lsGet(PW_KEY)||'',kho:KHO}))});
+  const r=await fetch(WEB_APP_URL,{method:'POST',body:JSON.stringify(Object.assign({kho:KHO},body,{key:lsGet(PW_KEY)||''}))});
   if(!r.ok)throw new Error('máy chủ trả lỗi '+r.status);
   let j;try{j=await r.json()}catch(e){throw new Error('máy chủ trả dữ liệu lạ, kiểm tra lại quyền truy cập Web App')}
-  if(!j.ok){const e=new Error(j.error||'lỗi máy chủ');e.auth=/mật khẩu/i.test(j.error||'');throw e}
+  if(!j.ok){const e=new Error(j.error||'lỗi máy chủ');e.auth=/^sai mật khẩu/i.test(j.error||'');throw e}
+  serverWarn=j.warn||'';
   return j;
 }
 async function flushSheet(){
   if(!sheetOn||syncing||!pendN())return;
   syncing=true;renderSync();
-  const g=GEN,P=pend,PK=PEND_KEY,put=Object.entries(P.put).map(([p,d])=>[Number(p),...d]),del=P.del.slice();
+  const g=GEN,K=KHO,P=pend,PK=PEND_KEY,put=Object.entries(P.put).map(([p,d])=>[Number(p),...d]),del=P.del.slice();
   try{
-    await ensureKho();
-    if(put.length){const j=await api({action:'save',rows:put});if(j.rev!=null&&g===GEN)lastRev=j.rev}
-    if(del.length){const j=await api({action:'delete',ps:del});if(j.rev!=null&&g===GEN)lastRev=j.rev}
-    put.forEach(([p,a,b,c])=>{const v=P.put[p];if(v&&v.join()===[a,b,c].join())delete P.put[p]});
-    P.del=P.del.filter(p=>!del.includes(p));lsSet(PK,JSON.stringify(P));if(g===GEN){lastSync=new Date();sheetErr=''}
+    await ensureKho(K);
+    let ok=put.map(r=>r[0]),bad=0;
+    if(put.length){const j=await api({action:'save',rows:put,kho:K});if(j.rev!=null&&g===GEN)lastRev=j.rev;
+      // máy chủ mới trả danh sách phiên đã ghi: chỉ bỏ khỏi hàng chờ đúng những phiên đó
+      if(Array.isArray(j.saved)){const sv=new Set(j.saved.map(Number));ok=ok.filter(p=>sv.has(p));bad=put.length-ok.length}}
+    if(del.length){const j=await api({action:'delete',ps:del,kho:K});if(j.rev!=null&&g===GEN)lastRev=j.rev}
+    const okS=new Set(ok);
+    put.forEach(([p,a,b,c])=>{const v=P.put[p];if(okS.has(p)&&v&&v.join()===[a,b,c].join())delete P.put[p]});
+    P.del=P.del.filter(p=>!del.includes(p));
+    if(!lsSet(PK,JSON.stringify(P)))throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi');
+    if(bad)throw new Error(`máy chủ chưa nhận ${bad} phiên, sẽ gửi lại`);
+    if(g===GEN){lastSync=new Date();sheetErr=''}
   }catch(e){if(g===GEN)sheetErr=e instanceof TypeError?'mất kết nối, sẽ gửi lại sau':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
   syncing=false;renderSync();
   if(g!==GEN){if(pullAgain){pullAgain=false;pullSheet()}else flushSheet();return}
@@ -731,19 +740,19 @@ async function pullSheet(){
   if(!sheetOn)return;
   if(syncing){pullAgain=true;return}
   syncing=true;renderSync();lastPull=Date.now();
-  const g=GEN,loadingMsg=!store.size;if(loadingMsg)status(`Đang tải dữ liệu Kho ${KHO} từ Google Sheet…`);
+  const g=GEN,K=KHO,loadingMsg=!store.size;if(loadingMsg)status(`Đang tải dữ liệu Kho ${KHO} từ Google Sheet…`);
   try{
-    const j=await api({action:'list'}),m=new Map();
+    const j=await api({action:'list',kho:K}),m=new Map();
     if(g!==GEN){syncing=false;pullAgain=false;pullSheet();return}
-    if(j.kho!==KHO&&KHO===2){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}
-    khoOK=true;if(j.rev!=null)lastRev=j.rev;
+    if(j.kho!==K&&K===2){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}
+    if(K===2)kho2OK=true;if(j.rev!=null)lastRev=j.rev;
     j.rows.forEach(([p,a,b,c])=>{const d=[a,b,c];if(Number.isInteger(p)&&okD(d))m.set(p,d)});
     const first=lsGet(INIT_KEY)!=='1';
     // lần đầu kết nối: đẩy các phiên chỉ có trên máy lên Sheet
     if(first)for(const [p,d] of store)if(!m.has(p)||m.get(p).join()!==d.join()){if(!m.has(p))pend.put[p]=d.slice()}
     for(const p in pend.put)m.set(Number(p),pend.put[p].slice());
     pend.del.forEach(p=>m.delete(p));
-    store=m;lsSave();pendSave();lsSet(INIT_KEY,'1');lastSync=new Date();sheetErr='';
+    store=m;lsSave();if(!pendSave())throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi');lsSet(INIT_KEY,'1');lastSync=new Date();sheetErr='';
     if(loadingMsg)status(`Đã tải ${m.size.toLocaleString('vi-VN')} phiên của Kho ${KHO}.`);
     render();if(cur)renderPreview();
   }catch(e){if(g!==GEN){syncing=false;pullAgain=false;pullSheet();return}sheetErr=e instanceof TypeError?'mất kết nối, đang dùng bản trên máy':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
@@ -756,16 +765,16 @@ function renderSync(){
   {const mini=null;if(mini){let t='';if(mode==='local'&&WEB_APP_URL){if(!sheetOn)t='<span class="dot off"></span>Chưa kết nối Google Sheet · <a href="#settings" id="gotoset">Mở Cài đặt</a>';else if(sheetErr)t=`<span class="dot err"></span>Google Sheet lỗi: ${esc(sheetErr)} · <a href="#settings" id="gotoset">Cài đặt</a>`;else if(syncing||pendN())t='<span class="dot busy"></span>Đang đồng bộ Google Sheet…'}mini.innerHTML=t}}
   if(mode!=='local'){el.innerHTML='';return}
   if(!WEB_APP_URL){el.innerHTML='<span class="dot off"></span>Chưa gắn link Google Sheet, dữ liệu chỉ lưu trên máy này.';return}
-  if(!sheetOn){el.innerHTML=`<form id="pwf" class="pwf"><span class="dot off"></span><label for="pwi">Mật khẩu Google Sheet</label><input id="pwi" type="password" autocomplete="current-password" required><button class="primary" type="submit">Kết nối</button>${sheetErr?`<span class="serr">${esc(sheetErr)}</span>`:''}</form>`;return}
+  if(!sheetOn){el.innerHTML=`<form id="pwf" class="pwf"><span class="dot off"></span><label for="pwi">Mật khẩu Google Sheet</label><input id="pwi" type="password" autocomplete="current-password" required><button class="primary" type="submit">Kết nối</button>${sheetErr?`<span class="serr">${esc(sheetErr)}</span>`:''}${pendN()?`<span class="serr">${pendN()} phiên đang chờ gửi – kết nối để gửi lên Sheet</span>`:''}</form>`;return}
   const n=pendN(),t=lastSync?lastSync.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
-  el.innerHTML=`<span class="dot ${sheetErr?'err':syncing?'busy':n?'busy':'on'}"></span>Google Sheet · ${syncing?'đang đồng bộ…':sheetErr?`lỗi: ${esc(sheetErr)}`:n?`${n} thay đổi chờ gửi`:`đã đồng bộ${t?' lúc '+t:''}`} <button type="button" id="syncnow" class="sbtn">Đồng bộ</button><button type="button" id="logout" class="sbtn">Đăng xuất</button>`;
+  el.innerHTML=`<span class="dot ${sheetErr?'err':syncing?'busy':n?'busy':'on'}"></span>Google Sheet · ${syncing?'đang đồng bộ…':sheetErr?`lỗi: ${esc(sheetErr)}`:n?`${n} thay đổi chờ gửi`:`đã đồng bộ${t?' lúc '+t:''}`} <button type="button" id="syncnow" class="sbtn">Đồng bộ</button><button type="button" id="logout" class="sbtn">Đăng xuất</button>${serverWarn?`<div class="serr">⚠ ${esc(serverWarn)}</div>`:''}`;
 }
 document.addEventListener('click',e=>{if(e.target.id==='gotoset'){e.preventDefault();$('#setd').open=true;$('#settings').scrollIntoView({behavior:'smooth'});setTimeout(()=>{const i=$('#pwi');if(i)i.focus()},400)}});
 document.addEventListener('submit',e=>{if(e.target.id!=='pwf')return;e.preventDefault();const v=$('#pwi').value;if(!v)return;lsSet(PW_KEY,v);sheetOn=true;sheetErr='';pullSheet()});
 document.addEventListener('click',e=>{if(e.target.id==='syncnow'){sheetErr='';pullSheet()}else if(e.target.id==='logout'){lsSet(PW_KEY,null);sheetOn=false;renderSync()}});
 // Kiểm tra dữ liệu mới từ máy khác: hỏi số hiệu thay đổi (rất nhẹ) mỗi 5 giây khi app đang mở
 async function pollSheet(){
-  if(!sheetOn||syncing||polling||document.visibilityState!=='visible'||pendN()||(!khoOK&&sheetErr))return;
+  if(!sheetOn||syncing||polling||document.visibilityState!=='visible'||pendN()||(KHO===2&&!kho2OK&&sheetErr))return;
   if(oldServer){if(Date.now()-lastPull>20000)pullSheet();return}
   polling=true;
   const g=GEN;try{const j=await api({action:'rev'});if(g===GEN&&j.rev!==lastRev)pullSheet()}
@@ -794,7 +803,9 @@ async function writeRolls(put,dels){
   }
   put.forEach(([p,d])=>store.set(p,d.slice()));dels.forEach(p=>store.delete(p));
   if(mode==='local'&&!lsSave())throw new Error('trình duyệt không cho lưu dữ liệu');
-  if(mode==='local'&&sheetOn){put.forEach(([p,d])=>{pend.put[p]=d.slice();pend.del=pend.del.filter(q=>q!==p)});dels.forEach(p=>{delete pend.put[p];if(!pend.del.includes(p))pend.del.push(p)});pendSave();renderSync();flushSheet()}
+  // luôn ghi vào hàng chờ gửi (kể cả khi chưa kết nối Google Sheet): kết nối lại sẽ gửi hết, không mất phiên
+  if(mode==='local'&&WEB_APP_URL){put.forEach(([p,d])=>{pend.put[p]=d.slice();pend.del=pend.del.filter(q=>q!==p)});dels.forEach(p=>{delete pend.put[p];if(!pend.del.includes(p))pend.del.push(p)});
+    if(!pendSave())throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi Google Sheet – phiên đã lưu trên máy nhưng chưa chắc gửi được');renderSync();if(sheetOn)flushSheet()}
 }
 
 /* ---------- render ---------- */
@@ -1410,15 +1421,27 @@ $('#dl').addEventListener('click',async()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
   hmsg(`Đã tải file ${name} vào thư mục Tải xuống (Downloads) của máy.`);
 });
+// Nhập CSV: phiên mới thì thêm ngay; phiên đã có mà khác thì KHÔNG tự sửa (dữ liệu nguồn) – phải bấm xác nhận
+let csvConf=[];
 $('#csvin').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  const put=[];let bad=0,upd=0;
-  (await f.text()).split(/\r?\n/).forEach(l=>{const c=l.replace(/^\ufeff/,'').split(/[,;\t]/).map(s=>s.trim());const p=Number(c[0]),d=c.slice(1,4).map(Number);if(!Number.isInteger(p)||p<=0)return;
+  const put=[],conf=[];let bad=0,same=0;
+  (await f.text()).split(/\r?\n/).forEach(l=>{const c=l.replace(/^﻿/,'').split(/[,;\t]/).map(s=>s.trim());const p=Number(c[0]),d=c.slice(1,4).map(Number);if(!Number.isInteger(p)||p<=0)return;
     if(!okD(d)||(c[4]!==undefined&&c[4]!==''&&Number(c[4])!==sum(d))){bad++;return}
-    const o=store.get(p);if(!o){put.push([p,d])}else if(o.join()!==d.join()){put.push([p,d]);upd++}});
-  if(!put.length){hmsg(`Không có phiên mới nào trong file CSV.${bad?` Bỏ qua ${bad} dòng lỗi.`:''}`,!!bad);return}
-  try{await writeRolls(put,[]);render();hmsg(`Đã nhập ${put.length-upd} phiên mới${upd?`, sửa ${upd} phiên`:''} từ CSV.${bad?` Bỏ qua ${bad} dòng lỗi (sai số hoặc tổng không khớp).`:''}`,!!bad)}catch(err){hmsg('Nhập không thành công: '+(err&&err.message||err),true)}
+    const o=store.get(p);if(!o)put.push([p,d]);else if(o.join()!==d.join())conf.push([p,d,o.slice()]);else same++});
+  const uniq=new Map();put.forEach(([p,d])=>uniq.set(p,d));const add=[...uniq].map(([p,d])=>[p,d]);
+  const cm=new Map();conf.forEach(r=>cm.set(r[0],r));csvConf=[...cm.values()];
+  const badTxt=bad?` Bỏ qua ${bad} dòng lỗi (sai số hoặc tổng không khớp).`:'';
+  const confTxt=csvConf.length?` <b>${csvConf.length} phiên trong file khác dữ liệu đã lưu</b> (ví dụ #${csvConf[0][0]}: đã lưu ${csvConf[0][2].join('-')}, file ghi ${csvConf[0][1].join('-')}) – chưa sửa. <button type="button" id="csvover" class="sbtn">Sửa theo file ${csvConf.length} phiên</button>`:'';
+  try{
+    if(add.length){await writeRolls(add,[]);render()}
+    const t=`${add.length?`Đã nhập ${add.length} phiên mới từ CSV.`:'Không có phiên mới nào trong file CSV.'}${same?` ${same} phiên trùng khớp.`:''}${badTxt}${confTxt}`;
+    hmsg(t,!!bad||!!csvConf.length);if(csvConf.length)$('#histmsg').innerHTML=t;
+  }catch(err){hmsg('Nhập không thành công: '+(err&&err.message||err),true)}
 });
+$('#histmsg').addEventListener('click',async e=>{if(e.target.id!=='csvover'||!csvConf.length)return;
+  const fix=csvConf.map(([p,d])=>[p,d]);csvConf=[];
+  try{await writeRolls(fix,[]);render();hmsg(`Đã sửa ${fix.length} phiên theo file CSV.`)}catch(err){hmsg('Sửa không thành công: '+(err&&err.message||err),true)}});
 
 /* ---------- fold state ---------- */
 document.querySelectorAll('details[data-k]').forEach(d=>{
@@ -1491,7 +1514,7 @@ else (async()=>{
 /* đổi kho tại chỗ: lấy ngay dữ liệu trên máy, đồng bộ Google ngầm phía sau */
 function switchKho(k){
   KHO=k;KS=k===2?'.k2':'';LS=LS_OF(k);PEND_KEY='xucxac.pending.v1'+KS;INIT_KEY='xucxac.sheetinit.v1'+KS;
-  GEN++;khoOK=k===1;lastRev=null;lastSync=null;sheetErr='';selP=null;
+  GEN++;kho2OK=false;lastRev=null;lastSync=null;sheetErr='';selP=null;
   pend={put:{},del:[]};pendLoad();lsLoad();
   render();renderSync();
   if(sheetOn){if(syncing)pullAgain=true;else pullSheet()}
