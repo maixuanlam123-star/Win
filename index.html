@@ -361,32 +361,62 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 .wf{margin-top:8px}.wf summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--mute)}.wf .tbl{font-size:12px;margin-top:6px}.wf .tbl td,.wf .tbl th{padding:3px 6px}
 .chip.b,.vd.b{background:light-dark(#fde2e1,#4a1716);color:light-dark(#b3261e,#ff8a80)}
 
+.wf summary b{color:var(--ink);font-size:13px}
+.kcst{margin:8px 0 6px;font-weight:800;font-size:13px;letter-spacing:.02em;padding:6px 10px;border-radius:8px;background:light-dark(#f1ebe3,#2a221b);color:var(--ink);text-align:center}.kcst.ok{background:var(--gold);color:#2a1a0c}
+.kcg{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px}
+.kcg>div{border:1px solid var(--line);border-radius:10px;padding:6px 9px;display:grid;gap:1px;min-width:0}
+.kcg small{font-size:11.5px;color:var(--mute);font-weight:600}.kcg b{font-size:22px;line-height:1.15;font-variant-numeric:tabular-nums}.kcg span{font-size:11px;color:var(--mute)}
+.kcb{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}
+.kch{font-size:12px;font-weight:700;color:var(--mute);margin-top:10px}.kch b{color:var(--ink)}
+.kcx{margin-top:10px}.kcx>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--mute)}.kcx .bt2{font-size:12px}
+.wf .tbl td:nth-child(6){font-weight:600}
+.sgr[data-sk]{cursor:pointer;border-radius:8px;transition:background .15s}.sgr[data-sk]:hover{background:light-dark(#f1ebe3,#2a221b)}.sgr[data-sk]:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.pop{position:fixed;inset:0;z-index:50;background:rgba(20,14,8,.55);display:flex;align-items:center;justify-content:center;padding:16px}.pop[hidden]{display:none}
+body.popon{overflow:hidden}
+.popc{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;width:min(460px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.popx{position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:22px;line-height:1;cursor:pointer}
+.popc h3{margin:0 44px 8px 0;font-size:19px}
+.pph{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-size:14px;color:var(--mute)}.pph .hc2{font-size:16px;flex:none}
+.pgg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pgg>div{border:1px solid var(--line);border-radius:10px;padding:7px 9px;display:grid;gap:1px;min-width:0}
+.pgg small{font-size:11.5px;color:var(--mute);font-weight:600}.pgg b{font-size:21px;line-height:1.15;font-variant-numeric:tabular-nums}.pgg b.ok{color:var(--g)}.pgg b.ng{color:var(--bad)}
+.pci{margin:12px 0 4px}.pcl{position:relative;height:14px;border-radius:999px;background:light-dark(#ece5dc,#2a221b)}
+.pcl i{position:absolute;top:0;bottom:0;border-radius:999px;background:light-dark(#e8c46a,#8a6a22)}
+.pcl b{position:absolute;top:-4px;width:4px;height:22px;margin-left:-2px;border-radius:2px;background:var(--ink)}
+.pcl u{position:absolute;top:-6px;bottom:-6px;width:0;border-left:2px dashed var(--mute)}
+.pct{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-top:6px}
+.pln{font-size:13px;margin:6px 0}.pvd{font-size:14px;font-weight:700;margin:8px 0;padding:7px 10px;border-radius:8px;background:light-dark(#f1ebe3,#2a221b)}.pvd.ok{background:var(--gold);color:#2a1a0c}
+.pds{font-size:13.5px;margin:10px 0 4px}.pnt{font-size:12px;color:var(--mute);margin:4px 0 0}
+@media (max-width:479px){.pop{align-items:flex-end;padding:0}.popc{width:100%;border-radius:16px 16px 0 0;max-height:85vh}.pgg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Tra lịch sử cầu */
 .lcol{display:contents}.row2{display:flex;flex-direction:column}.row2 .tlc{order:1}.row2 .sigc{order:2}.row2 .tcc{order:3}
 @media (min-width:1100px){.row2{display:grid}.lcol{display:flex;flex-direction:column;gap:10px;min-width:0;align-self:start}.lcol>.card{margin-bottom:0}.row2 .lcol>.tlc{align-self:stretch}}
-.tcc{padding:12px 14px;background:linear-gradient(135deg,#6b4a22,#4a2e14);border-color:#6b4a22;color:#f3e9d8}
-.tcc summary h2{font-size:17px;color:#fff}.tcc.fold summary::after{color:#f3e9d8;border-color:rgba(243,233,216,.45)}
-.tcform{margin:0 0 4px;display:grid;gap:6px}.tcrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.tclab{font-size:12px;color:#d9c7ac}
-.tcrow input{font:inherit;font-size:18px;font-weight:800;letter-spacing:2px;width:230px;max-width:100%;padding:6px 10px;border-radius:8px;border:1px solid #e0a526;background:#2b1b0c;color:#f2c14e}
-.tcrow select{font:inherit;font-size:13px;padding:7px 8px;border-radius:8px;border:1px solid #e0a526;background:#2b1b0c;color:#f3e9d8}
-.tcrow .tcgo{font:inherit;font-weight:800;padding:7px 18px;border-radius:8px;border:0;background:#f2c14e;color:#1b120a;cursor:pointer}
-.tcctl{font-size:13px}.tcctl button{font:inherit;font-weight:800;padding:3px 8px;border-radius:8px;border:1px solid #e0a526;background:transparent;color:#f3e9d8;cursor:pointer}
+.tcc{padding:8px 14px;background:linear-gradient(135deg,#6b4a22,#4a2e14);border-color:#6b4a22;color:#f3e9d8;font-size:14px}
+.tcc summary{min-height:36px}.tcc summary h2{font-size:16px;color:#fff}.tcc.fold summary::after{color:#f3e9d8;border-color:rgba(243,233,216,.45);font-size:13px;padding:2px 10px}
+.tcc.fold details[open]>summary{margin-bottom:6px}
+.tcform{margin:0}.tcrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tcrow input{font:inherit;font-size:15px;font-weight:800;letter-spacing:1px;width:200px;max-width:100%;padding:5px 9px;border-radius:8px;border:1px solid #e0a526;background:#2b1b0c;color:#f2c14e}
+.tcrow input::placeholder{font-weight:500;letter-spacing:0;color:#a98f6c}
+.tcrow select{font:inherit;font-size:13px;padding:6px 6px;border-radius:8px;border:1px solid #e0a526;background:#2b1b0c;color:#f3e9d8}
+.tcrow .tcgo{font:inherit;font-weight:800;padding:5px 14px;border-radius:8px;border:0;background:#f2c14e;color:#1b120a;cursor:pointer}
+.tcctl{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.tcctl button{font:inherit;font-weight:800;min-width:28px;padding:3px 0;border-radius:7px;border:1px solid #e0a526;background:transparent;color:#f3e9d8;cursor:pointer}
 .tcctl button.on{background:#f2c14e;color:#1b120a}
-.tcerr{color:#ffb4a8;font-size:13px}.tcw{color:#fff}
-.tccur{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:10px 0 6px}
-.tcpat{font-size:30px;font-weight:900;letter-spacing:4px;color:#f2c14e;line-height:1.1}
-.tcmut{color:#d9c7ac;font-size:13px}
-.tcsum{border-top:1px solid rgba(224,165,38,.45);padding-top:8px;margin-top:4px;font-size:14px}
-.tcpill{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.14);margin-left:4px}
+.tcerr{color:#ffb4a8;font-size:13px;margin:8px 0 0}.tcw{color:#fff}.tcw u{text-decoration:none;color:#f2c14e}
+.tccur{display:flex;gap:12px;align-items:center;margin:8px 0 6px;padding-top:8px;border-top:1px solid rgba(224,165,38,.45)}
+.tcpat{font-size:26px;font-weight:900;letter-spacing:3px;color:#f2c14e;line-height:1;flex:none}
+.tcd{min-width:0;display:grid;gap:2px}.tcmut{color:#d9c7ac;font-size:12.5px}
+.tcpill{display:inline-block;font-size:11.5px;font-weight:700;padding:0 7px;border-radius:999px;background:rgba(255,255,255,.14)}
 .tcpill.a{background:#f2c14e;color:#1b120a}
-.tclist{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
-.tcit{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.18);border-radius:10px;padding:8px;min-width:0}
-.tcin{min-width:130px;flex:0 0 auto;font-size:13px}.tcsv{max-width:100%;min-width:0;flex:1 1 auto}.tcsv svg{display:block;max-width:100%;height:auto}
-.tcnote{margin:10px 0 0}
-@media (min-width:760px) and (max-width:1099px){.tclist{grid-template-columns:repeat(2,minmax(0,1fr))}.tcin{min-width:110px}}
-@media (max-width:560px){.tcit{flex-direction:column;align-items:stretch}.tcin{min-width:0}.tccur{gap:8px}.tccur>.tcsv{width:100%}.tcpat{font-size:26px}}
-@media (max-width:420px){.tcc{padding:10px}.tcrow input{width:100%;font-size:17px}.tcrow select{flex:1 1 auto}.tcrow .tcgo{flex:0 0 auto}.tcctl button{padding:3px 6px}}
+.tcln{display:grid;gap:1px;font-size:13.5px}.tcln>div{display:grid;grid-template-columns:76px auto minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:3px 8px;border-radius:7px;background:rgba(0,0,0,.16)}
+.tcp{color:#d9c7ac;font-variant-numeric:tabular-nums}.tca{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tcln .tcmut{text-align:right;white-space:nowrap}
+.tcmore{display:block;margin:6px auto 0;font:inherit;font-size:13px;font-weight:700;padding:4px 14px;border-radius:999px;border:1px solid rgba(243,233,216,.45);background:transparent;color:#f3e9d8;cursor:pointer}
+.tclist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
+.tcit{display:flex;flex-direction:column;gap:4px;background:rgba(0,0,0,.18);border-radius:10px;padding:6px 8px;min-width:0;font-size:12.5px}
+.tcin{display:flex;flex-wrap:wrap;gap:2px 8px}.tcsv{max-width:100%;min-width:0}.tcsv svg{display:block;max-width:100%;height:auto}
+.tcsm{flex:none}.tcnote{margin:6px 0 0}
+@media (max-width:560px){.tclist{grid-template-columns:minmax(0,1fr)}.tccur{flex-wrap:wrap}.tcctl{margin-left:0}.tcrow input{flex:1 1 150px}}
+@media (max-width:380px){.tcln>div{grid-template-columns:auto auto minmax(0,1fr);row-gap:0}.tcln .tcmut{grid-column:1/-1;text-align:left}}
 /* màn hẹp (Z Fold gập ~344px): ô Tổng hợp xếp dọc thay vì bóp thành cột chữ hẹp */
 @media (max-width:479px){.sgtop{grid-template-columns:minmax(0,1fr);gap:8px}}
 </style></head><body>
@@ -422,11 +452,11 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div id="beadinfo" class="ptinfo" aria-live="polite"></div>
 </section>
 <section class="card fold tcc"><details data-k="tracau" open><summary><h2>Tra lịch sử cầu</h2></summary>
-<form class="tcform" id="tcf" autocomplete="off"><label class="tclab" for="tcin">Nhập cầu (độ dài các chuỗi, cũ → mới)</label>
-<div class="tcrow"><input id="tcin" name="t" placeholder="vd 212 hoặc TTXTT">
-<select name="side" aria-label="Màu chuỗi cuối"><option value="any">Không xét màu</option><option value="T">Chuỗi cuối Tài</option><option value="X">Chuỗi cuối Xỉu</option></select>
-<button type="submit" class="tcgo">Tìm</button></div>
-<div class="tcrow tcctl"><span>Hoặc lấy cầu hiện tại:</span><button type="button" data-n="3">3 chuỗi</button><button type="button" data-n="4">4 chuỗi</button><button type="button" data-n="5">5 chuỗi</button><button type="button" data-n="6">6 chuỗi</button><button type="button" data-n="7">7 chuỗi</button></div></form>
+<form class="tcform" id="tcf" autocomplete="off">
+<div class="tcrow"><input id="tcin" name="t" placeholder="vd 212 hoặc TTXTT" aria-label="Nhập cầu (độ dài các chuỗi, cũ → mới, hoặc T/X từng phiên)">
+<select name="side" aria-label="Màu chuỗi cuối"><option value="any">Không xét màu</option><option value="T">Cuối Tài</option><option value="X">Cuối Xỉu</option></select>
+<button type="submit" class="tcgo">Tìm</button>
+<span class="tcctl"><span class="tcmut">Cầu hiện tại:</span><button type="button" data-n="3" aria-label="3 chuỗi">3</button><button type="button" data-n="4" aria-label="4 chuỗi">4</button><button type="button" data-n="5" aria-label="5 chuỗi">5</button><button type="button" data-n="6" aria-label="6 chuỗi">6</button><button type="button" data-n="7" aria-label="7 chuỗi">7</button><span class="tcmut">chuỗi</span></span></div></form>
 <div id="tcres" aria-live="polite"></div>
 </details></section>
 </div>
@@ -489,10 +519,11 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · j (tra lịch sử cầu, sửa giao diện màn hẹp)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · m (bấm từng cách tính để xem chi tiết)</div>
 </div>
 </details></section>
 </div></main>
+<div class="pop" id="sgpop" hidden><div class="popc" role="dialog" aria-modal="true" aria-labelledby="popt"><button type="button" class="popx" id="popx" aria-label="Đóng">×</button><div id="popb"></div></div></div>
 
 <script>
 {
@@ -975,7 +1006,7 @@ function tcSvg(seg,R,k,N,i,A,cw){const ROWS=6,rh=Math.round(cw*0.88),cols=[];let
     if(ri<c.c.length-1){const y=(ri+1)*rh+1;s+=`<line x1="${ci*cw+3}" x2="${ci*cw+cw-1}" y1="${y}" y2="${y}" stroke="#fff3a6" stroke-width="3"/>`}
     else{const x=(ci+1)*cw+1;s+=`<line x1="${x}" x2="${x}" y1="1" y2="${H+1}" stroke="#fff3a6" stroke-width="3"/>`}}
   return s+'</svg>'}
-// st: {mode:'cur'|'nhap', N, text, side:'any'|'T'|'X'} — chỉ vẽ phần kết quả (ô nhập là HTML tĩnh, không bị vẽ lại khi đang gõ)
+// st: {mode:'cur'|'nhap', N, text, side, full} — gọn: vài dòng chữ; mở rộng: bảng cầu nhỏ từng lần
 function tcResults(el,segs,st,o){
   const {lim,A,kho,nPhien}=o,esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
   let h='',pat,cur=null;
@@ -985,26 +1016,30 @@ function tcResults(el,segs,st,o){
   else{cur=tcCur(segs,st.N);
     if(!cur){el.innerHTML=`<p class="tcmut">Chưa đủ ${st.N} chuỗi liền nhau để tra.</p>`;return}
     pat={lens:cur.lens,side:st.side==='any'?null:cur.tai}}
-  const N=pat.lens.length,L=pat.lens[N-1],head=tcFmt(pat.lens.slice(0,-1)),res=tcSearch(segs,pat,lim);
-  h+=`<div class="tccur"><div><div class="tclab">${cur?`Cầu hiện tại · ${N} chuỗi gần nhất`:'Cầu đang tìm'}</div><div class="tcpat">${tcFmt(pat.lens)}</div>
-<div class="tcmut">khớp: <b>${head}${L}x</b> (dừng ở ${L} rồi đổi) hoặc <b>${head}n</b> (n&gt;${L}, chạy tiếp)${pat.side==null?' · không xét màu':` · chuỗi cuối ${pat.side?'Tài':'Xỉu'}`}</div></div>
-${cur?`<div class="tcsv">${tcSvg(cur.seg,cur.R,cur.k,N,cur.i,0,26)}</div>`:''}</div>`;
+  const N=pat.lens.length,L=pat.lens[N-1],head=tcFmt(pat.lens.slice(0,-1)),res=tcSearch(segs,pat,lim),full=!!st.full;
   const n=res.dung+res.tiep,z=n?(res.tiep-n/2)/Math.sqrt(n/4):0;
-  const tag=!n?'':n<30?`<span class="tcpill">ít mẫu · chưa nói lên gì</span>`:Math.abs(z)<2?`<span class="tcpill">≈ ngẫu nhiên</span>`:`<span class="tcpill a">lệch (z=${z.toFixed(1)}) · tra nhiều cầu thì thỉnh thoảng sẽ gặp lệch do may</span>`;
-  h+=`<div class="tcsum">Gặp <b>${res.total}</b> lần trong Kho ${kho} (${nPhien.toLocaleString('vi-VN')} phiên)${n?` · dừng ở ${L} (đổi): <b>${res.dung}</b> · chạy tiếp (bệt): <b>${res.tiep}</b> ${tag}`:''}</div>`;
-  if(!res.hits.length)h+=`<p class="tcmut">Chưa gặp cầu này lần nào${N>3?'. Thử cầu ngắn hơn':''}.</p>`;
-  else{h+=`<div class="tclist">`;
-    res.hits.forEach((x,ix)=>{const sg=segs[x.s],ls=tcLens(x,N,A),c=ls.slice(0,N),af=ls.slice(N);
-      const kq=x.kq==='tiep'?`chạy tiếp tới <b>${x.R[x.k].len}</b>`:x.kq==='dung'?`dừng ở <b>${L}</b> rồi đổi`:'<span class="tcmut">chưa có phiên sau</span>';
-      h+=`<div class="tcit"><div class="tcin"><div><b>#${esc(sg[x.i][0])}</b> <span class="tcmut">${ix===0?'· gần nhất':''}</span></div><div>${kq}</div><div class="tcmut">thực tế: <b class="tcw">${tcFmt(c)}</b>${af.length?` → ${tcFmt(af)}`:''}</div></div><div class="tcsv">${tcSvg(sg,x.R,x.k,N,x.i,A,26)}</div></div>`});
-    h+=`</div>`;
-    if(res.total>res.hits.length)h+=`<p class="tcmut">Hiện ${res.hits.length} lần gần nhất / ${res.total} lần.</p>`}
-  h+=`<p class="tcmut tcnote">Viên mờ = cầu khớp · vạch vàng = chỗ giống hiện tại · viên sáng = các phiên về sau (tối đa ${A} chuỗi). Đây là xem lại lịch sử, không phải xác suất.</p>`;
+  const tag=!n?'':n<30?`<span class="tcpill">ít mẫu</span>`:Math.abs(z)<2?`<span class="tcpill">≈ ngẫu nhiên</span>`:`<span class="tcpill a" title="Tra nhiều cầu thì thỉnh thoảng sẽ gặp lệch do may">lệch z=${z.toFixed(1)}</span>`;
+  h+=`<div class="tccur"><div class="tcpat">${tcFmt(pat.lens)}</div>${cur?`<div class="tcsv tcsm">${tcSvg(cur.seg,cur.R,cur.k,N,cur.i,0,18)}</div>`:''}
+<div class="tcd"><div class="tcmut">${cur?`cầu hiện tại · ${N} chuỗi`:'cầu đang tìm'} · khớp <b>${head}${L}x</b> hoặc <b>${head}n</b> (n&gt;${L})${pat.side==null?'':` · chuỗi cuối ${pat.side?'Tài':'Xỉu'}`}</div>
+<div>Gặp <b>${res.total}</b> lần / ${nPhien.toLocaleString('vi-VN')} phiên${n?` · dừng ở ${L}: <b>${res.dung}</b> · chạy tiếp: <b>${res.tiep}</b> ${tag}`:''}</div></div></div>`;
+  if(!res.hits.length){el.innerHTML=h+`<p class="tcmut">Chưa gặp cầu này lần nào${N>3?' – thử cầu ngắn hơn':''}.</p>`;return}
+  const one=(x,ix)=>{const sg=segs[x.s],ls=tcLens(x,N,A),c=ls.slice(0,N),af=ls.slice(N);
+    const kq=x.kq==='tiep'?`chạy tiếp tới ${x.R[x.k].len}`:x.kq==='dung'?`dừng ở ${L}`:'chưa có phiên sau';
+    return {sg,c,af,kq,p:esc(sg[x.i][0]),gan:ix===0}};
+  if(!full){
+    h+=`<div class="tcln">`+res.hits.slice(0,5).map((x,ix)=>{const q=one(x,ix);
+      return `<div><span class="tcp">#${q.p}</span><b class="tcw">${tcFmt(q.c.slice(0,-1))}<u>${tcFmt(q.c.slice(-1))}</u></b><span class="tca">→ ${q.af.length?tcFmt(q.af):'—'}</span><span class="tcmut">${q.kq}</span></div>`}).join('')+`</div>`;
+    h+=`<button type="button" class="tcmore" data-full aria-expanded="false">Xem bảng cầu ${res.hits.length} lần gần nhất ▾</button>`}
+  else{
+    h+=`<div class="tclist">`+res.hits.map((x,ix)=>{const q=one(x,ix);
+      return `<div class="tcit"><div class="tcin"><div><b>#${q.p}</b>${q.gan?' <span class="tcmut">· gần nhất</span>':''}</div><div>${q.kq}</div><div class="tcmut">thực tế: <b class="tcw">${tcFmt(q.c)}</b>${q.af.length?` → ${tcFmt(q.af)}`:''}</div></div><div class="tcsv">${tcSvg(q.sg,x.R,x.k,N,x.i,A,24)}</div></div>`}).join('')+`</div>`;
+    h+=`<p class="tcmut tcnote">Viên mờ = cầu khớp · vạch vàng = chỗ giống hiện tại · viên sáng = phía sau (tối đa ${A} chuỗi). Xem lại lịch sử, không phải xác suất.</p>`;
+    h+=`<button type="button" class="tcmore" data-full aria-expanded="true">Thu gọn ▴</button>`}
   el.innerHTML=h;
 }
 /* gắn vào app: dữ liệu = kho đang chọn; tự vẽ lại mỗi lần render() */
 const TC_KEY=KHO_KEY.replace(/kho$/,'tracau.v1');
-let tcSt=(()=>{const d={mode:'cur',N:3,text:'',side:'any'};try{return Object.assign(d,JSON.parse(localStorage.getItem(TC_KEY)||'{}'))}catch(e){return d}})();
+let tcSt=(()=>{const d={mode:'cur',N:3,text:'',side:'any',full:false};try{return Object.assign(d,JSON.parse(localStorage.getItem(TC_KEY)||'{}'))}catch(e){return d}})();
 function tcSave(){try{localStorage.setItem(TC_KEY,JSON.stringify(tcSt))}catch(e){}}
 function tcSegs(){const segs=[];let prev=null,cur=null;for(const [p,d] of sorted()){if(!cur||p!==prev+1){cur=[];segs.push(cur)}cur.push([p,sum(d)]);prev=p}return segs}
 function drawTC(){const el=$('#tcres');if(!el)return;
@@ -1014,6 +1049,7 @@ function drawTC(){const el=$('#tcres');if(!el)return;
 {const f=$('#tcf');if(f){f.t.value=tcSt.mode==='nhap'?tcSt.text:'';f.side.value=tcSt.side;
   f.addEventListener('submit',e=>{e.preventDefault();tcSt.text=f.t.value.trim();tcSt.side=f.side.value;tcSt.mode=tcSt.text?'nhap':'cur';tcSave();drawTC()});
   f.side.addEventListener('change',()=>{tcSt.side=f.side.value;tcSave();drawTC()});
+  $('#tcres').addEventListener('click',e=>{if(e.target.closest('[data-full]')){tcSt.full=!tcSt.full;tcSave();drawTC()}});
   f.addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b)return;tcSt.mode='cur';tcSt.N=+b.dataset.n;tcSt.text='';f.t.value='';tcSave();drawTC()})}}
 const beadRO=new ResizeObserver(()=>drawBead());beadRO.observe(bead);{const sg=document.querySelector('.sigc');if(sg)beadRO.observe(sg)}
 const lineRO=new ResizeObserver(drawLine);lineRO.observe(line);
@@ -1367,10 +1403,39 @@ function chain3P(all){const a=ALPHA,cnt=new Map();let h=[],prev=null,hit=0,n=0;
     h.push(y);prev=p}
   let pr=.5;if(h.length>=3){const c=cnt.get(h.slice(-3).join(''))||[0,0];pr=(c[1]+a)/(c[0]+c[1]+2*a)}
   return{pr,h:hit,n}}
+/* ---------- popup chi tiết từng cách tính trong ô Tổng hợp ---------- */
+let SIGL=[];
+const SIG_DESC={
+  runc:'Khi chuỗi đang chạy dài bằng chuỗi tương ứng của cầu đang khớp thì đoán đổi bên. Cách này chưa có số đếm đúng/sai trong lịch sử.',
+  runh:'Tìm các lần trước đây gặp đúng cầu này, xem phiên kế tiếp ra Tài hay Xỉu nhiều hơn, rồi theo bên nhiều hơn.',
+  cyc:'Tìm kiểu cầu lặp (1-1, 2-2, 1-2-3…) khớp với các chuỗi gần nhất, rồi đoán theo nhịp lặp đó.',
+  bet:'Chuỗi cùng bên đã dài từ 4 phiên trở lên thì đoán tiếp tục cùng bên.',
+  pat:'Lấy vài kết quả gần nhất, tìm trong lịch sử các lần gặp đúng dãy đó, xem phiên kế ra Tài hay Xỉu nhiều hơn.',
+  avg:'Tính tổng điểm trung bình của các phiên đi sau những mặt xúc xắc vừa ra; từ 10,5 trở lên thì đoán Tài.',
+  sum:'Tìm các lần trước gặp đúng tổng điểm vừa ra, xem phiên kế ra Tài hay Xỉu nhiều hơn (cần ít nhất 5 lần mới chọn).',
+  ch3:'Đếm sau mỗi bộ 3 kết quả gần nhất thì phiên kế ra Tài bao nhiêu lần (có làm trơn); P(Tài) trên 50% thì Tài.'};
+function sigPop(k){const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)return;
+  const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}">${x.pick?'TÀI':'XỈU'}</span>`;
+  let st='';
+  if(x.n){const [lo,hi]=wilson(x.h,x.n),r=lech(x.h,x.n),acc=x.h/x.n,z=x.n>=MIN_N?zHalf(x.h,x.n):null;
+    const A=.3,B=.7,pos=v=>Math.max(0,Math.min(100,(v-A)/(B-A)*100)),pc=v=>(v*100).toFixed(1).replace('.',',')+'%';
+    st=`<div class="pgg">
+<div><small>Tỉ lệ đúng</small><b>${pc(acc)}</b></div>
+<div><small>Số lần đã đoán</small><b>${x.n.toLocaleString('vi-VN')}</b></div>
+<div><small>Đúng</small><b class="ok">${x.h.toLocaleString('vi-VN')}</b></div>
+<div><small>Sai</small><b class="ng">${(x.n-x.h).toLocaleString('vi-VN')}</b></div></div>
+<div class="pci" aria-label="Khoảng tin cậy 95% từ ${pc(lo)} đến ${pc(hi)}"><div class="pcl"><i style="left:${pos(lo)}%;width:${Math.max(1,pos(hi)-pos(lo))}%"></i><b style="left:${pos(acc)}%"></b><u style="left:${pos(.5)}%"></u></div>
+<div class="pct"><span>30%</span><span>50% = đoán bừa</span><span>70%</span></div></div>
+<p class="pln">Khoảng tin cậy 95%: <b>${pc(lo)} – ${pc(hi)}</b>${z!=null?` · z = <b>${z.toFixed(2).replace('.',',')}</b> (cần |z| ≥ ${Z_LECH.toFixed(2).replace('.',',')} mới tính là lệch rõ)`:''}</p>
+<p class="pvd ${r.c==='a'?'ok':''}">${r.c==='a'?'Đúng nhiều hơn đoán bừa rõ rệt trên dữ liệu cũ – vẫn cần kiểm chứng trên phiên mới':r.c==='b'?'Đúng ít hơn đoán bừa rõ rệt trên dữ liệu cũ':r.c==='w'?'Ít dữ liệu ('+x.n+' lần) – chưa nói lên gì':'≈ Đoán bừa: chưa lệch rõ khỏi 50%'}</p>`}
+  else st='<p class="pvd">Chưa có số đếm đúng/sai trong lịch sử cho cách này.</p>';
+  $('#popb').innerHTML=`<h3 id="popt">${esc(x.name)}</h3><div class="pph">${pk}<span>${esc(x.ev||'')}</span></div>${st}<p class="pds"><b>Cách tính:</b> ${SIG_DESC[k]||''}</p><p class="pnt">Số liệu tính trên dữ liệu Kho ${KHO} hiện có (${store.size.toLocaleString("vi-VN")} phiên). Xem lại lịch sử, không phải xác suất cho phiên tới.</p>`;
+  pop.hidden=false;document.body.classList.add('popon');$('#popx').focus()}
+function sigPopClose(){const pop=$('#sgpop');if(!pop||pop.hidden)return;pop.hidden=true;document.body.classList.remove('popon');const k=pop.dataset.from,b=k&&document.querySelector(`.sgr[data-sk="${k}"]`);if(b)b.focus()}
 function renderSig(all){
   const el=$('#sig');if(!el)return;const wfOpen=WF_OPEN;
   const C3=chain3P(all);SIG.ch3=all.length?{name:'Mô hình chuỗi 3 phiên',pick:C3.pr>.5?1:C3.pr<.5?0:null,h:C3.h,n:C3.n,ev:`P(Tài) ≈ ${pct0(C3.pr)} (3 kết quả gần nhất, làm trơn)`}:null;
-  const L=['runc','runh','cyc','bet','pat','avg','sum','ch3'].map(k=>SIG[k]).filter(Boolean);
+  const L=['runc','runh','cyc','bet','pat','avg','sum','ch3'].filter(k=>SIG[k]).map(k=>Object.assign({k},SIG[k]));SIGL=L;
   if(!L.length){el.innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';return}
   const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};const r=lech(x.h,x.n);
     return {t:x.n<MIN_N?r.t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${r.t}`,c:r.c==='a'?'ok':r.c==='b'?'bad':'g',z:r.z}};
@@ -1378,7 +1443,7 @@ function renderSig(all){
   const rows=L.map(x=>{const r=rel(x);if(x.pick===1)T++;else if(x.pick===0)X++;
     if(r.z>=Z_LECH&&x.pick!=null){nRel++;if(x.pick)wT+=r.z;else wX+=r.z}
     const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}">${x.pick?'TÀI':'XỈU'}</span>`;
-    return `<div class="sgr"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`}).join('');
+    return `<div class="sgr" data-sk="${x.k}" role="button" tabindex="0" aria-haspopup="dialog" title="Bấm để xem chi tiết"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`}).join('');
   // chỉ đưa ra lựa chọn khi có cách lệch rõ (cùng ngưỡng với Cảnh báo bất thường); không thì "chưa có tín hiệu"
   // luôn đưa ra phương án: có cách lệch rõ → theo các cách đó; không thì theo đa số phiếu; hoà phiếu → theo mô hình chuỗi 3 phiên
   const p3=C3.pr,relPick=nRel?(wT>wX?1:wX>wT?0:null):null;
@@ -1403,14 +1468,26 @@ function renderSig(all){
   el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${relPick!=null?'ok':'low'}">${how}</div></div>
 <div class="sgvote"><div class="sgvl"><b>TÀI ${T} phiếu</b><b>XỈU ${X} phiếu</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T||''}</i><i class="mx" style="flex:${X||.0001}">${X||''}</i></div><p class="bt2">Số phiếu của ${L.length} cách tính (các cách dùng chung dữ liệu nên phiếu không độc lập – <b>không phải xác suất</b>). ${why} Mô hình chuỗi 3 phiên làm trơn: P(Tài) ≈ ${pct0(pr)}.</p></div></div>
 <div class="sgl">${rows}</div>
-<details class="wf" data-k="wf"${wfOpen?' open':''}><summary>Kiểm chứng: nhật ký dự báo ${lg.n?`· ${lg.n.toLocaleString('vi-VN')} phiên đã chấm · Brier ${f3(lg.br)} (50/50: 0,250)${lg.mn?` · đúng ${pct0(lg.mh/lg.mn)}`:''}`:'· chưa có phiên nào được chấm'}</summary>
-<p class="bt2"><b>Nhật ký dự báo</b> (máy này, kho này, tự động; mô hình cố định chuỗi 3 phiên, α = ${lg.alpha??'–'}, từ sau phiên #${lg.start??'–'}): ${lg.n?`<b>${lg.n.toLocaleString('vi-VN')} phiên đã chấm</b> (${lg.nt.toLocaleString('vi-VN')} ghi TRƯỚC khi có kết quả – Brier ${f3(lg.brt)}; ${lg.na.toLocaleString('vi-VN')} chấm lại theo ảnh, mỗi phiên chỉ dùng dữ liệu có trước nó – Brier ${f3(lg.bra)})${lg.fix?`; ${lg.fix} phiên đã sửa kết quả sau khi chấm, điểm vẫn giữ theo kết quả lúc đầu`:''}${lg.drop?`; đã bỏ ${lg.drop} phiên cũ nhất (giới hạn 20.000)`:''} · Brier ${f3(lg.br)} · log loss ${f3(lg.ll)} (mốc 50/50: 0,250 và 0,693; nhỏ hơn là tốt hơn)${lg.mn?` · mô hình đoán đúng ${lg.mh}/${lg.mn} (${pct0(lg.mh/lg.mn)}, khoảng tin cậy 95%: ${pct0(mlo)}–${pct0(mhi)})`:''}${lg.pn?` · ô Tổng hợp đúng ${lg.ph}/${lg.pn} (${pct0(lg.ph/lg.pn)}, ${pct0(lo)}–${pct0(hi)})`:' · ô Tổng hợp chưa đưa lựa chọn lần nào'}`:'chưa có phiên nào được chấm. Từ ảnh lưu tiếp theo, mọi phiên mới trong ảnh sẽ được chấm.'} <button type="button" id="logcsv" class="sbtn">Tải nhật ký CSV</button></p>
-<p class="bt2"><b>Trạng thái: ${fWin?'có mô hình vượt 50/50 trên tập kiểm tra cuối tại mốc '+look+' phiên – vẫn cần theo dõi tiếp':'Chưa xác nhận khả năng vượt ngẫu nhiên'}</b>${WF.lockErr?` <span class="serr">${esc(WF.lockErr)}</span>`:''}${lg.saveErr?` <span class="serr">Không lưu được nhật ký dự báo (trình duyệt hết chỗ?) – các phiên mới chưa được ghi.</span>`:''}</p>
-<p class="bt2"><b>Xác thực (walk-forward, nhìn lại dữ liệu đã có)</b>: mỗi phiên chỉ dùng dữ liệu có trước nó, không nối chuỗi qua chỗ thiếu số phiên. Học trên ${WF.train.toLocaleString('vi-VN')} phiên đầu (α = ${WF.alpha} dùng chung cho tần suất và mọi chuỗi, chọn theo chuỗi 3; hệ số logistic học ở phần này), chấm trên ${base.N.toLocaleString('vi-VN')} phiên sau, mọi mô hình cùng một tập phiên. Bao phủ: ${WF.nSteps.toLocaleString('vi-VN')}/${all.length.toLocaleString('vi-VN')} phiên được chấm (${pct0(WF.cov)}; phiên ngay sau chỗ thiếu số không đủ 5 phiên trước nên bỏ qua – như nhau cho mọi mô hình). "Tốt hơn 50/50" chỉ khi log loss thấp hơn mốc cả khi tính sai số 95% đã hiệu chỉnh cho ${nM-1} mô hình (bootstrap theo khối ${WF_BL} phiên liên tục, ${WF_BV.toLocaleString('vi-VN')} lần; sai số mô phỏng của cận ±${f4(mcV)}). "Đúng" không tính ca mô hình ra đúng 50%. "Ổn định" = số khúc (trong ${WF_K} khúc liên tiếp) mô hình thắng 50/50.</p>
+<details class="wf" data-k="wf"${wfOpen?' open':''}><summary><span>Kiểm chứng ${lg.n?`· <b>${lg.n.toLocaleString('vi-VN')}</b> phiên đã chấm${lg.mn?` · mô hình đúng <b>${pct0(lg.mh/lg.mn)}</b>`:''}${lg.pn?` · Tổng hợp đúng <b>${lg.ph}/${lg.pn}</b>`:''}`:'· chưa chấm phiên nào'}</span></summary>
+<div class="kcst ${fWin?'ok':''}">${fWin?'CÓ MÔ HÌNH VƯỢT 50/50 tại mốc '+look+' phiên – cần theo dõi tiếp':'CHƯA VƯỢT NGẪU NHIÊN'}</div>
+<div class="kcg">
+<div><small>Phiên đã chấm</small><b>${lg.n?lg.n.toLocaleString('vi-VN'):'–'}</b><span>${lg.n?`${lg.nt.toLocaleString('vi-VN')} ghi trước kết quả`:'chưa có'}</span></div>
+<div><small>Mô hình đoán đúng</small><b>${lg.mn?pct0(lg.mh/lg.mn):'–'}</b><span>${lg.mn?`${lg.mh}/${lg.mn} · 95%: ${pct0(mlo)}–${pct0(mhi)}`:'chưa có'}</span></div>
+<div><small>Ô Tổng hợp đúng</small><b>${lg.pn?`${lg.ph}/${lg.pn}`:'–'}</b><span>${lg.pn?`${pct0(lg.ph/lg.pn)} · 95%: ${pct0(lo)}–${pct0(hi)}`:'chưa đưa lựa chọn'}</span></div>
+<div><small>Brier (nhỏ hơn = tốt)</small><b>${lg.n?f3(lg.br):'–'}</b><span>đoán bừa 50/50 = 0,250</span></div>
+${ctl?`<div><small>Đối chứng báo nhầm</small><b>${ctl.bad}/${ctl.sets}</b><span>mong đợi ≤ 5%</span></div>`:''}
+</div>
+${WF.lockErr?`<p class="serr">${esc(WF.lockErr)}</p>`:''}${lg.saveErr?`<p class="serr">Không lưu được nhật ký dự báo (trình duyệt hết chỗ?) – các phiên mới chưa được ghi.</p>`:''}${WF.changed?'<p class="serr">Dữ liệu trước mốc khoá đã sửa/bổ sung sau khi khoá – tham số vẫn giữ như lúc khoá.</p>':''}
+<div class="kcb"><button type="button" id="logcsv" class="sbtn">Tải nhật ký CSV</button><button type="button" id="wfctl" class="sbtn">${ctl?'Chạy lại':'Chạy đối chứng'} 20 bộ</button></div>
+<div class="kch">Xác thực trên dữ liệu đã có · <b>${base.N.toLocaleString('vi-VN')}</b> phiên</div>
 <table class="tbl">${TH}${tb}</table>
-<p class="bt2"><b>Kiểm tra cuối (khoá, chỉ phiên về sau)</b>: các phiên sau #${WF.lock?WF.lock.p:'–'} (khoá ngày ${lockS} trên máy này, ${WF_ALG}). Tham số chốt lúc khoá (α = ${WF.lock?WF.lock.prm.alpha:'–'}, hệ số logistic) không đổi nữa; số đếm chuỗi/tần suất vẫn cộng dần từng phiên như lúc đoán thật. Chỉ kết luận tại các mốc định trước ${WF_LOOKS.join(', ')} phiên, sai số hiệu chỉnh cho ${nM-1} mô hình × ${WF_LOOKS.length} lần xem, và phải thắng ít nhất ${WF_STMIN}/${WF_K} khúc. ${look?`Đang chấm ${look.toLocaleString('vi-VN')} phiên đầu sau mốc (đã có ${fN.toLocaleString('vi-VN')}${nextLook?`, mốc sau: ${nextLook}`:''}); sai số mô phỏng ±${f4(mcF)}.`:`Mới có ${fN.toLocaleString('vi-VN')} phiên – cần ${WF_NMIN} phiên mới chấm.`}${WF.changed?' <span class="serr">Dữ liệu trước mốc đã sửa/bổ sung sau khi khoá – tham số vẫn giữ như lúc khoá.</span>':''}${WF.lockNew&&WF.lock&&WF.lock.prev?' Mốc vừa được đặt lại do nâng cấp cách đánh giá.':''}</p>
+<div class="kch">Kiểm tra cuối (khoá) · ${look?`<b>${look.toLocaleString('vi-VN')}</b> phiên`:`mới có <b>${fN.toLocaleString('vi-VN')}</b> phiên, cần ${WF_NMIN}`}</div>
 ${look?`<table class="tbl">${TH}${mkTb(WF.fin)}</table>`:''}
-<p class="bt2"><b>Đối chứng ngẫu nhiên</b>: ${ctl?`${ctl.sets} bộ dữ liệu giả cùng số phiên và cùng chỗ thiếu phiên, xúc xắc công bằng, chạy y hệt phần xác thực → ${ctl.bad} bộ có mô hình bị báo "tốt hơn" (tỷ lệ báo nhầm ${pct0(ctl.bad/ctl.sets)}, khoảng tin cậy 95%: ${pct0(clo)}–${pct0(chi)}; mức mong đợi ≤ 5%). Log loss tốt nhất trong các bộ giả lệch ${(ctl.best>=0?'+':'')+f4(ctl.best)} so với mốc – kết quả thật chỉ đáng chú ý khi vượt hẳn mức này.`:'chạy y hệt phần xác thực trên nhiều bộ dữ liệu giả để xem cách đánh giá báo nhầm bao nhiêu.'} <button type="button" id="wfctl" class="sbtn">${ctl?'Chạy lại':'Chạy đối chứng'} 20 bộ</button></p></details>`;
+<details class="kcx"><summary>Giải thích chi tiết</summary>
+<p class="bt2"><b>Nhật ký dự báo</b> (máy này, kho này, tự động; mô hình cố định chuỗi 3 phiên, α = ${lg.alpha??'–'}, từ sau phiên #${lg.start??'–'}): ${lg.n?`<b>${lg.n.toLocaleString('vi-VN')} phiên đã chấm</b> (${lg.nt.toLocaleString('vi-VN')} ghi TRƯỚC khi có kết quả – Brier ${f3(lg.brt)}; ${lg.na.toLocaleString('vi-VN')} chấm lại theo ảnh, mỗi phiên chỉ dùng dữ liệu có trước nó – Brier ${f3(lg.bra)})${lg.fix?`; ${lg.fix} phiên đã sửa kết quả sau khi chấm, điểm vẫn giữ theo kết quả lúc đầu`:''}${lg.drop?`; đã bỏ ${lg.drop} phiên cũ nhất (giới hạn 20.000)`:''} · Brier ${f3(lg.br)} · log loss ${f3(lg.ll)} (mốc 50/50: 0,250 và 0,693; nhỏ hơn là tốt hơn)${lg.mn?` · mô hình đoán đúng ${lg.mh}/${lg.mn} (${pct0(lg.mh/lg.mn)}, khoảng tin cậy 95%: ${pct0(mlo)}–${pct0(mhi)})`:''}${lg.pn?` · ô Tổng hợp đúng ${lg.ph}/${lg.pn} (${pct0(lg.ph/lg.pn)}, ${pct0(lo)}–${pct0(hi)})`:' · ô Tổng hợp chưa đưa lựa chọn lần nào'}`:'chưa có phiên nào được chấm. Từ ảnh lưu tiếp theo, mọi phiên mới trong ảnh sẽ được chấm.'}</p>
+<p class="bt2"><b>Xác thực (walk-forward, nhìn lại dữ liệu đã có)</b>: mỗi phiên chỉ dùng dữ liệu có trước nó, không nối chuỗi qua chỗ thiếu số phiên. Học trên ${WF.train.toLocaleString('vi-VN')} phiên đầu (α = ${WF.alpha} dùng chung cho tần suất và mọi chuỗi, chọn theo chuỗi 3; hệ số logistic học ở phần này), chấm trên ${base.N.toLocaleString('vi-VN')} phiên sau, mọi mô hình cùng một tập phiên. Bao phủ: ${WF.nSteps.toLocaleString('vi-VN')}/${all.length.toLocaleString('vi-VN')} phiên được chấm (${pct0(WF.cov)}; phiên ngay sau chỗ thiếu số không đủ 5 phiên trước nên bỏ qua – như nhau cho mọi mô hình). "Tốt hơn 50/50" chỉ khi log loss thấp hơn mốc cả khi tính sai số 95% đã hiệu chỉnh cho ${nM-1} mô hình (bootstrap theo khối ${WF_BL} phiên liên tục, ${WF_BV.toLocaleString('vi-VN')} lần; sai số mô phỏng của cận ±${f4(mcV)}). "Đúng" không tính ca mô hình ra đúng 50%. "Ổn định" = số khúc (trong ${WF_K} khúc liên tiếp) mô hình thắng 50/50.</p>
+<p class="bt2"><b>Kiểm tra cuối (khoá, chỉ phiên về sau)</b>: các phiên sau #${WF.lock?WF.lock.p:'–'} (khoá ngày ${lockS} trên máy này, ${WF_ALG}). Tham số chốt lúc khoá (α = ${WF.lock?WF.lock.prm.alpha:'–'}, hệ số logistic) không đổi nữa; số đếm chuỗi/tần suất vẫn cộng dần từng phiên như lúc đoán thật. Chỉ kết luận tại các mốc định trước ${WF_LOOKS.join(', ')} phiên, sai số hiệu chỉnh cho ${nM-1} mô hình × ${WF_LOOKS.length} lần xem, và phải thắng ít nhất ${WF_STMIN}/${WF_K} khúc. ${look?`Đang chấm ${look.toLocaleString('vi-VN')} phiên đầu sau mốc (đã có ${fN.toLocaleString('vi-VN')}${nextLook?`, mốc sau: ${nextLook}`:''}); sai số mô phỏng ±${f4(mcF)}.`:`Mới có ${fN.toLocaleString('vi-VN')} phiên – cần ${WF_NMIN} phiên mới chấm.`}${WF.changed?' <span class="serr">Dữ liệu trước mốc đã sửa/bổ sung sau khi khoá – tham số vẫn giữ như lúc khoá.</span>':''}${WF.lockNew&&WF.lock&&WF.lock.prev?' Mốc vừa được đặt lại do nâng cấp cách đánh giá.':''}</p>
+<p class="bt2"><b>Đối chứng ngẫu nhiên</b>: ${ctl?`${ctl.sets} bộ dữ liệu giả cùng số phiên và cùng chỗ thiếu phiên, xúc xắc công bằng, chạy y hệt phần xác thực → ${ctl.bad} bộ có mô hình bị báo "tốt hơn" (tỷ lệ báo nhầm ${pct0(ctl.bad/ctl.sets)}, khoảng tin cậy 95%: ${pct0(clo)}–${pct0(chi)}; mức mong đợi ≤ 5%). Log loss tốt nhất trong các bộ giả lệch ${(ctl.best>=0?'+':'')+f4(ctl.best)} so với mốc – kết quả thật chỉ đáng chú ý khi vượt hẳn mức này.`:'chạy y hệt phần xác thực trên nhiều bộ dữ liệu giả để xem cách đánh giá báo nhầm bao nhiêu.'}</p></details></details>`;
 }
 function renderBT(all){
   {const key=KHO+':'+all.length+':'+dataHash(all);WF=WFC[KHO];if(!WF||WF.key!==key)WF=WFC[KHO]=Object.assign(walkForward(all,[0.5,2,5,10,20,50]),{key});ALPHA=WF.alpha}
@@ -1777,6 +1854,10 @@ $('#histmsg').addEventListener('click',async e=>{if(e.target.id!=='csvover'||!cs
   const fix=csvConf.filter(([p,d,o])=>{const c=store.get(p);return c&&c.join()===o.join()}).map(([p,d])=>[p,d]),skip=csvConf.length-fix.length;csvConf=[];
   try{if(fix.length){await writeRolls(fix,[]);render()}hmsg(`Đã sửa ${fix.length} phiên theo file CSV.${skip?` Bỏ qua ${skip} phiên vì dữ liệu đã đổi sau lúc đọc file.`:''}`,!!skip)}catch(err){hmsg('Sửa không thành công: '+(err&&err.message||err),true)}});
 
+$('#sig').addEventListener('click',e=>{const r=e.target.closest('.sgr[data-sk]');if(!r)return;$('#sgpop').dataset.from=r.dataset.sk;sigPop(r.dataset.sk)});
+$('#sig').addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('.sgr[data-sk]');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();$('#sgpop').dataset.from=r.dataset.sk;sigPop(r.dataset.sk)}});
+$('#sgpop').addEventListener('click',e=>{if(e.target.id==='sgpop'||e.target.id==='popx')sigPopClose()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')sigPopClose()});
 $('#sig').addEventListener('click',e=>{if(e.target.id!=='wfctl'||!WF)return;const b=e.target,K=KHO,key=WF.key;b.disabled=true;b.textContent='Đang chạy…';
   setTimeout(()=>{if(K!==KHO||!WF||WF.key!==key)return;const all=[...store.entries()].sort((x,y)=>x[0]-y[0]);CTL[K]=Object.assign(wfControl(all,[0.5,2,5,10,20,50],20),{key});renderSig(all)},30)});
 $('#sig').addEventListener('click',async e=>{if(e.target.id!=='logcsv')return;const data='\ufeff'+logCsv(),name=`nhat-ky-du-bao-kho${KHO}-${new Date().toISOString().slice(0,10)}.csv`;
