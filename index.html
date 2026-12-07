@@ -373,7 +373,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 .sgr[data-sk]{cursor:pointer;border-radius:8px;transition:background .15s}.sgr[data-sk]:hover{background:light-dark(#f1ebe3,#2a221b)}.sgr[data-sk]:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
 .pop{position:fixed;inset:0;z-index:50;background:rgba(20,14,8,.55);display:flex;align-items:center;justify-content:center;padding:16px}.pop[hidden]{display:none}
 body.popon{overflow:hidden}
-.popc{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;width:min(460px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.popc{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.35)}
 .popx{position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:22px;line-height:1;cursor:pointer}
 .popc h3{margin:0 44px 8px 0;font-size:19px}
 .pph{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-size:14px;color:var(--mute)}.pph .hc2{font-size:16px;flex:none}
@@ -388,6 +388,10 @@ body.popon{overflow:hidden}
 .pln{font-size:13px;margin:6px 0}.pvd{font-size:14px;font-weight:700;margin:8px 0;padding:7px 10px;border-radius:8px;background:light-dark(#f1ebe3,#2a221b)}.pvd.ok{background:var(--gold);color:#2a1a0c}
 .pds{font-size:13.5px;margin:10px 0 4px}.pnt{font-size:12px;color:var(--mute);margin:4px 0 0}
 @media (max-width:479px){.pop{align-items:flex-end;padding:0}.popc{width:100%;border-radius:16px 16px 0 0;max-height:85vh}.pgg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.popcard{margin-top:12px;padding-top:10px;border-top:2px solid var(--ink)}
+.popcard>.card{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+.popcard .fold summary{pointer-events:none;min-height:0}.popcard .fold summary::after{display:none}.popcard .fold summary h2{font-size:16px}
+.popcard .fold details[open]>summary{margin-bottom:8px}
 /* Tra lịch sử cầu */
 .lcol{display:contents}.row2{display:flex;flex-direction:column}.row2 .tlc{order:1}.row2 .sigc{order:2}.row2 .tcc{order:3}
 @media (min-width:1100px){.row2{display:grid}.lcol{display:flex;flex-direction:column;gap:10px;min-width:0;align-self:start}.lcol>.card{margin-bottom:0}.row2 .lcol>.tlc{align-self:stretch}}
@@ -519,7 +523,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · m (bấm từng cách tính để xem chi tiết)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · n (bấm từng cách tính: tổng hợp + ô chi tiết)</div>
 </div>
 </details></section>
 </div></main>
@@ -1414,7 +1418,13 @@ const SIG_DESC={
   avg:'Tính tổng điểm trung bình của các phiên đi sau những mặt xúc xắc vừa ra; từ 10,5 trở lên thì đoán Tài.',
   sum:'Tìm các lần trước gặp đúng tổng điểm vừa ra, xem phiên kế ra Tài hay Xỉu nhiều hơn (cần ít nhất 5 lần mới chọn).',
   ch3:'Đếm sau mỗi bộ 3 kết quả gần nhất thì phiên kế ra Tài bao nhiêu lần (có làm trơn); P(Tài) trên 50% thì Tài.'};
-function sigPop(k){const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)return;
+// ô chi tiết bên dưới tương ứng với từng cách tính: chuyển nguyên ô vào popup, đóng thì trả về chỗ cũ
+const SIG_CARD={runc:'run',runh:'run',bet:'run',cyc:'cyc',pat:'pat',ch3:'pat',avg:'avg',sum:'avg'};let popMoved=null;
+function popDetach(){if(!popMoved)return;const {sec,ph,d,open}=popMoved;popMoved=null;if(ph.parentNode){ph.parentNode.insertBefore(sec,ph);ph.remove()}if(d.open!==open)d.open=open}
+function popAttach(k){const dk=SIG_CARD[k],d=dk&&document.querySelector(`.quad details[data-k="${dk}"]`);if(!d)return;
+  const sec=d.closest('section'),ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d,open:d.open};
+  d.open=true;const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w)}
+function sigPop(k){popDetach();const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)return;
   const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}">${x.pick?'TÀI':'XỈU'}</span>`;
   let st='';
   if(x.n){const [lo,hi]=wilson(x.h,x.n),r=lech(x.h,x.n),acc=x.h/x.n,z=x.n>=MIN_N?zHalf(x.h,x.n):null;
@@ -1430,8 +1440,9 @@ function sigPop(k){const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)ret
 <p class="pvd ${r.c==='a'?'ok':''}">${r.c==='a'?'Đúng nhiều hơn đoán bừa rõ rệt trên dữ liệu cũ – vẫn cần kiểm chứng trên phiên mới':r.c==='b'?'Đúng ít hơn đoán bừa rõ rệt trên dữ liệu cũ':r.c==='w'?'Ít dữ liệu ('+x.n+' lần) – chưa nói lên gì':'≈ Đoán bừa: chưa lệch rõ khỏi 50%'}</p>`}
   else st='<p class="pvd">Chưa có số đếm đúng/sai trong lịch sử cho cách này.</p>';
   $('#popb').innerHTML=`<h3 id="popt">${esc(x.name)}</h3><div class="pph">${pk}<span>${esc(x.ev||'')}</span></div>${st}<p class="pds"><b>Cách tính:</b> ${SIG_DESC[k]||''}</p><p class="pnt">Số liệu tính trên dữ liệu Kho ${KHO} hiện có (${store.size.toLocaleString("vi-VN")} phiên). Xem lại lịch sử, không phải xác suất cho phiên tới.</p>`;
+  popAttach(k);
   pop.hidden=false;document.body.classList.add('popon');$('#popx').focus()}
-function sigPopClose(){const pop=$('#sgpop');if(!pop||pop.hidden)return;pop.hidden=true;document.body.classList.remove('popon');const k=pop.dataset.from,b=k&&document.querySelector(`.sgr[data-sk="${k}"]`);if(b)b.focus()}
+function sigPopClose(){const pop=$('#sgpop');if(!pop||pop.hidden)return;pop.hidden=true;popDetach();document.body.classList.remove('popon');const k=pop.dataset.from,b=k&&document.querySelector(`.sgr[data-sk="${k}"]`);if(b)b.focus()}
 function renderSig(all){
   const el=$('#sig');if(!el)return;const wfOpen=WF_OPEN;
   const C3=chain3P(all);SIG.ch3=all.length?{name:'Mô hình chuỗi 3 phiên',pick:C3.pr>.5?1:C3.pr<.5?0:null,h:C3.h,n:C3.n,ev:`P(Tài) ≈ ${pct0(C3.pr)} (3 kết quả gần nhất, làm trơn)`}:null;
