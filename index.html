@@ -382,10 +382,13 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 .tcpill.a{background:#f2c14e;color:#1b120a}
 .tclist{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
 .tcit{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.18);border-radius:10px;padding:8px;min-width:0}
-.tcin{min-width:130px;font-size:13px}.tcsv{overflow-x:auto;max-width:100%;min-width:0}.tcsv svg{display:block}
+.tcin{min-width:130px;flex:0 0 auto;font-size:13px}.tcsv{max-width:100%;min-width:0;flex:1 1 auto}.tcsv svg{display:block;max-width:100%;height:auto}
 .tcnote{margin:10px 0 0}
-@media (min-width:760px) and (max-width:1099px){.tclist{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:560px){.tcit{flex-direction:column;align-items:flex-start}}
+@media (min-width:760px) and (max-width:1099px){.tclist{grid-template-columns:repeat(2,minmax(0,1fr))}.tcin{min-width:110px}}
+@media (max-width:560px){.tcit{flex-direction:column;align-items:stretch}.tcin{min-width:0}.tccur{gap:8px}.tccur>.tcsv{width:100%}.tcpat{font-size:26px}}
+@media (max-width:420px){.tcc{padding:10px}.tcrow input{width:100%;font-size:17px}.tcrow select{flex:1 1 auto}.tcrow .tcgo{flex:0 0 auto}.tcctl button{padding:3px 6px}}
+/* màn hẹp (Z Fold gập ~344px): ô Tổng hợp xếp dọc thay vì bóp thành cột chữ hẹp */
+@media (max-width:479px){.sgtop{grid-template-columns:minmax(0,1fr);gap:8px}}
 </style></head><body>
 <header class="band"><div class="wrap">
 <h1>Sổ dữ liệu xúc xắc</h1>
@@ -486,7 +489,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · i (tra lịch sử cầu)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · j (tra lịch sử cầu, sửa giao diện màn hẹp)</div>
 </div>
 </details></section>
 </div></main>
@@ -961,11 +964,11 @@ function tcSvg(seg,R,k,N,i,A,cw){const ROWS=6,rh=Math.round(cw*0.88),cols=[];let
   for(let j=k-N+1;j<=Math.min(R.length-1,k+A);j++){const r=R[j];
     for(let a=0;a<r.len;a+=ROWS){const c={tai:r.tai,c:[]};cols.push(c);
       for(let q=r.st+a;q<r.st+Math.min(r.len,a+ROWS);q++){c.c.push([seg[q][0],seg[q][1],q>i]);if(q===i)cut=[cols.length-1,c.c.length-1]}}}
-  const W=cols.length*cw,H=ROWS*rh,r=Math.min(cw*0.36,rh*0.42),fs=Math.round(r*1.05);
+  const NR=Math.max(3,...cols.map(c=>c.c.length)),W=cols.length*cw,H=NR*rh,r=Math.min(cw*0.36,rh*0.42),fs=Math.round(r*1.05);
   let s=`<svg viewBox="0 0 ${W+2} ${H+2}" width="${W+2}" height="${H+2}" role="img" aria-label="Bảng cầu khớp và các phiên phía sau">`;
   s+=`<rect x=".5" y=".5" width="${W+1}" height="${H+1}" rx="8" fill="none" stroke="#e0a526" stroke-opacity=".9"/>`;
   for(let x=1;x<cols.length;x++)s+=`<line x1="${x*cw+1}" x2="${x*cw+1}" y1="1" y2="${H+1}" stroke="#e0a526" stroke-opacity=".4"/>`;
-  for(let j=1;j<ROWS;j++)s+=`<line x1="1" x2="${W+1}" y1="${j*rh+1}" y2="${j*rh+1}" stroke="#e0a526" stroke-opacity=".4"/>`;
+  for(let j=1;j<NR;j++)s+=`<line x1="1" x2="${W+1}" y1="${j*rh+1}" y2="${j*rh+1}" stroke="#e0a526" stroke-opacity=".4"/>`;
   cols.forEach((c,ci)=>c.c.forEach(([p,t,aft],j)=>{const cx=ci*cw+cw/2+1,cy=j*rh+rh/2+1,tai=c.tai;
     s+=`<g opacity="${aft?1:.4}"><title>#${p}: ${t} ${tai?'Tài':'Xỉu'}${aft?' (phía sau)':' (cầu khớp)'}</title><circle cx="${cx}" cy="${cy}" r="${r}" fill="${tai?'#1b120a':'#d6d6d6'}" stroke="${tai?'#f2c14e':'#9b9b9b'}" stroke-width="2"/><text x="${cx}" y="${cy+fs*0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${tai?'#f2c14e':'#2a2a2a'}">${t}</text></g>`}));
   if(cut){const [ci,ri]=cut,c=cols[ci];
