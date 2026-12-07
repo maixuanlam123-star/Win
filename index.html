@@ -360,6 +360,32 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 .sgbig.sm{font-size:15px;padding:8px 12px;letter-spacing:.02em}
 .wf{margin-top:8px}.wf summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--mute)}.wf .tbl{font-size:12px;margin-top:6px}.wf .tbl td,.wf .tbl th{padding:3px 6px}
 .chip.b,.vd.b{background:light-dark(#fde2e1,#4a1716);color:light-dark(#b3261e,#ff8a80)}
+
+/* Tra lịch sử cầu */
+.lcol{display:contents}.row2{display:flex;flex-direction:column}.row2 .tlc{order:1}.row2 .sigc{order:2}.row2 .tcc{order:3}
+@media (min-width:1100px){.row2{display:grid}.lcol{display:flex;flex-direction:column;gap:10px;min-width:0;align-self:start}.lcol>.card{margin-bottom:0}.row2 .lcol>.tlc{align-self:stretch}}
+.tcc{padding:12px 14px;background:linear-gradient(135deg,#6b4a22,#4a2e14);border-color:#6b4a22;color:#f3e9d8}
+.tcc summary h2{font-size:17px;color:#fff}.tcc.fold summary::after{color:#f3e9d8;border-color:rgba(243,233,216,.45)}
+.tcform{margin:0 0 4px;display:grid;gap:6px}.tcrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tclab{font-size:12px;color:#d9c7ac}
+.tcrow input{font:inherit;font-size:18px;font-weight:800;letter-spacing:2px;width:230px;max-width:100%;padding:6px 10px;border-radius:8px;border:1px solid #e0a526;background:#2b1b0c;color:#f2c14e}
+.tcrow select{font:inherit;font-size:13px;padding:7px 8px;border-radius:8px;border:1px solid #e0a526;background:#2b1b0c;color:#f3e9d8}
+.tcrow .tcgo{font:inherit;font-weight:800;padding:7px 18px;border-radius:8px;border:0;background:#f2c14e;color:#1b120a;cursor:pointer}
+.tcctl{font-size:13px}.tcctl button{font:inherit;font-weight:800;padding:3px 8px;border-radius:8px;border:1px solid #e0a526;background:transparent;color:#f3e9d8;cursor:pointer}
+.tcctl button.on{background:#f2c14e;color:#1b120a}
+.tcerr{color:#ffb4a8;font-size:13px}.tcw{color:#fff}
+.tccur{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:10px 0 6px}
+.tcpat{font-size:30px;font-weight:900;letter-spacing:4px;color:#f2c14e;line-height:1.1}
+.tcmut{color:#d9c7ac;font-size:13px}
+.tcsum{border-top:1px solid rgba(224,165,38,.45);padding-top:8px;margin-top:4px;font-size:14px}
+.tcpill{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.14);margin-left:4px}
+.tcpill.a{background:#f2c14e;color:#1b120a}
+.tclist{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+.tcit{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.18);border-radius:10px;padding:8px;min-width:0}
+.tcin{min-width:130px;font-size:13px}.tcsv{overflow-x:auto;max-width:100%;min-width:0}.tcsv svg{display:block}
+.tcnote{margin:10px 0 0}
+@media (min-width:760px) and (max-width:1099px){.tclist{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.tcit{flex-direction:column;align-items:flex-start}}
 </style></head><body>
 <header class="band"><div class="wrap">
 <h1>Sổ dữ liệu xúc xắc</h1>
@@ -387,10 +413,20 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 
 
 <div class="row2">
+<div class="lcol">
 <section class="card tlc">
 <div class="fig bd"><svg id="bead" role="img" aria-label="Bảng cầu Tài/Xỉu các phiên gần nhất"></svg></div>
 <div id="beadinfo" class="ptinfo" aria-live="polite"></div>
 </section>
+<section class="card fold tcc"><details data-k="tracau" open><summary><h2>Tra lịch sử cầu</h2></summary>
+<form class="tcform" id="tcf" autocomplete="off"><label class="tclab" for="tcin">Nhập cầu (độ dài các chuỗi, cũ → mới)</label>
+<div class="tcrow"><input id="tcin" name="t" placeholder="vd 212 hoặc TTXTT">
+<select name="side" aria-label="Màu chuỗi cuối"><option value="any">Không xét màu</option><option value="T">Chuỗi cuối Tài</option><option value="X">Chuỗi cuối Xỉu</option></select>
+<button type="submit" class="tcgo">Tìm</button></div>
+<div class="tcrow tcctl"><span>Hoặc lấy cầu hiện tại:</span><button type="button" data-n="3">3 chuỗi</button><button type="button" data-n="4">4 chuỗi</button><button type="button" data-n="5">5 chuỗi</button><button type="button" data-n="6">6 chuỗi</button><button type="button" data-n="7">7 chuỗi</button></div></form>
+<div id="tcres" aria-live="polite"></div>
+</details></section>
+</div>
 <section class="card fold sigc"><details data-k="sig" open><summary><h2>Tổng hợp dự đoán</h2></summary>
 <div id="sig"></div>
 </details></section>
@@ -450,7 +486,7 @@ kbd{font:inherit;font-size:14px;border:1px solid var(--line);border-bottom-width
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · h (chuỗi 3 phiên thành 1 phiếu)</div>
+<div class="setlab">Phiên bản</div><div class="ver">07/12 · i (tra lịch sử cầu)</div>
 </div>
 </details></section>
 </div></main>
@@ -852,7 +888,7 @@ function renderHist(all){
   $('#hcount').textContent=`Đang hiện ${Math.min(shown,rev.length).toLocaleString('vi-VN')} / ${rev.length.toLocaleString('vi-VN')} phiên gần nhất`;
   const sb=$('#selbar');
   if(selP!==null&&store.has(selP)){const d=store.get(selP),t=sum(d);sb.innerHTML=`<span>Phiên <strong>#${esc(selP)}</strong></span><span>${chips(d)}</span><span class="tag ${t>=11?'tai':'xiu'}">${t} · ${tx(t)}</span><button class="x" id="unsel">Bỏ chọn</button>`}else{sb.innerHTML='';selP=null}
-  drawLine();drawBead();showInfo();
+  drawLine();drawBead();showInfo();drawTC();
 }
 const line=$('#tline');
 function drawLine(){
@@ -888,6 +924,94 @@ function drawBead(){ // bảng cầu: mỗi cột là một chuỗi cùng bên, 
       s+=`<g data-p="${esc(p)}"><rect x="${ox+i*cw}" y="${j*rh+1}" width="${cw}" height="${rh}" fill="transparent"/><title>#${esc(p)}: ${esc(d.join('-'))} = ${t}${c.cont&&!j?' (tiếp chuỗi cột trước)':''}</title>${on?`<circle cx="${cx}" cy="${cy}" r="${r+4}" fill="none" stroke="#fff" stroke-width="2.5"/>`:''}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${tai?'#1b120a':'#d6d6d6'}" stroke="${tai?'#f2c14e':'#9b9b9b'}" stroke-width="2"/><text x="${cx}" y="${cy+fs*0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${tai?'#f2c14e':'#2a2a2a'}">${t}</text></g>`})});
   bead.innerHTML=s;
 }
+/* ---------- Tra lịch sử cầu ----------
+   Cầu "212": tìm các chỗ trong lịch sử có chuỗi 2, chuỗi 1, rồi chuỗi thứ ba dài ÍT NHẤT 2
+   -> gồm cả "21n" (n>2, chuỗi cuối chạy tiếp) và "212x" (dừng đúng ở 2 rồi đổi bên). Không xét màu (trừ khi chọn).
+   segs: mảng các đoạn phiên liền nhau, mỗi đoạn là mảng [phien, tong] */
+function tcRuns(seg){const runs=[];
+  seg.forEach(([p,t],i)=>{const tai=t>=11,r=runs[runs.length-1];if(r&&r.tai===tai)r.len++;else runs.push({tai,st:i,len:1})});
+  return runs}
+// cầu hiện tại: N chuỗi gần nhất của đoạn cuối (chuỗi cuối có thể đang chạy)
+function tcCur(segs,N){const seg=segs[segs.length-1];if(!seg||!seg.length)return null;const R=tcRuns(seg),k=R.length-1;
+  if(k-N+1<1)return null;return {lens:R.slice(k-N+1).map(r=>r.len),tai:R[k].tai,k,R,seg,i:seg.length-1}}
+// side: null = không xét màu; true/false = bên của chuỗi cuối
+function tcSearch(segs,pat,lim){const N=pat.lens.length,L=pat.lens[N-1],hits=[];let dung=0,tiep=0;
+  const ls=segs.length-1,lastI=segs[ls].length-1;
+  segs.forEach((seg,s)=>{const R=tcRuns(seg);
+    for(let k=N-1;k<R.length;k++){if(k-N+1<1)continue; // chuỗi đầu phải có chuỗi khác bên đứng trước (trọn vẹn)
+      let ok=R[k].len>=L;for(let j=0;ok&&j<N-1;j++)if(R[k-N+1+j].len!==pat.lens[j])ok=false;
+      if(!ok||(pat.side!=null&&R[k].tai!==pat.side))continue;
+      const i=R[k].st+L-1;                       // vị trí "giống hiện tại": chuỗi cuối vừa đủ L phiên
+      if(s===ls&&i===lastI)continue;             // chính là hiện tại
+      const kq=R[k].len>L?'tiep':(k+1<R.length?'dung':null);
+      if(kq==='tiep')tiep++;else if(kq==='dung')dung++;
+      hits.push({s,k,i,R,kq})}});
+  return {hits:hits.slice(-lim).reverse(),total:hits.length,dung,tiep,L}}
+// "321" -> [3,2,1]; "3 12 1" -> [3,12,1]; "TTXXTX" -> [2,2,1,1] (chuỗi cuối = X)
+function tcParse(t){t=String(t||'').trim().toUpperCase();if(!t)return null;
+  if(/^[TX\s]+$/.test(t)){const c=t.replace(/\s+/g,''),lens=[];for(let i=0;i<c.length;i++){if(i&&c[i]===c[i-1])lens[lens.length-1]++;else lens.push(1)}
+    return lens.length<=12?{lens,side:c[c.length-1]==='T'}:null}
+  const a=/[\s,.\-]/.test(t)?t.split(/[\s,.\-]+/).filter(Boolean).map(Number):Array.from(t,Number);
+  return a.length>=1&&a.length<=12&&a.every(x=>Number.isInteger(x)&&x>=1&&x<=99)?{lens:a,side:null}:null}
+function tcFmt(l){return l.map(x=>x>9?`(${x})`:x).join('')}
+// độ dài các chuỗi thật sự đã xảy ra: N chuỗi của cầu (chuỗi cuối = độ dài đầy đủ) + tối đa A chuỗi sau
+function tcLens(h,N,A){const R=h.R,out=[];for(let j=h.k-N+1;j<=Math.min(R.length-1,h.k+A);j++)out.push(R[j].len);return out}
+// bảng cầu nhỏ: phiên tới vị trí khớp (mờ) + vạch vàng + các phiên sau (sáng), tối đa A chuỗi mới
+function tcSvg(seg,R,k,N,i,A,cw){const ROWS=6,rh=Math.round(cw*0.88),cols=[];let cut=null;
+  for(let j=k-N+1;j<=Math.min(R.length-1,k+A);j++){const r=R[j];
+    for(let a=0;a<r.len;a+=ROWS){const c={tai:r.tai,c:[]};cols.push(c);
+      for(let q=r.st+a;q<r.st+Math.min(r.len,a+ROWS);q++){c.c.push([seg[q][0],seg[q][1],q>i]);if(q===i)cut=[cols.length-1,c.c.length-1]}}}
+  const W=cols.length*cw,H=ROWS*rh,r=Math.min(cw*0.36,rh*0.42),fs=Math.round(r*1.05);
+  let s=`<svg viewBox="0 0 ${W+2} ${H+2}" width="${W+2}" height="${H+2}" role="img" aria-label="Bảng cầu khớp và các phiên phía sau">`;
+  s+=`<rect x=".5" y=".5" width="${W+1}" height="${H+1}" rx="8" fill="none" stroke="#e0a526" stroke-opacity=".9"/>`;
+  for(let x=1;x<cols.length;x++)s+=`<line x1="${x*cw+1}" x2="${x*cw+1}" y1="1" y2="${H+1}" stroke="#e0a526" stroke-opacity=".4"/>`;
+  for(let j=1;j<ROWS;j++)s+=`<line x1="1" x2="${W+1}" y1="${j*rh+1}" y2="${j*rh+1}" stroke="#e0a526" stroke-opacity=".4"/>`;
+  cols.forEach((c,ci)=>c.c.forEach(([p,t,aft],j)=>{const cx=ci*cw+cw/2+1,cy=j*rh+rh/2+1,tai=c.tai;
+    s+=`<g opacity="${aft?1:.4}"><title>#${p}: ${t} ${tai?'Tài':'Xỉu'}${aft?' (phía sau)':' (cầu khớp)'}</title><circle cx="${cx}" cy="${cy}" r="${r}" fill="${tai?'#1b120a':'#d6d6d6'}" stroke="${tai?'#f2c14e':'#9b9b9b'}" stroke-width="2"/><text x="${cx}" y="${cy+fs*0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${tai?'#f2c14e':'#2a2a2a'}">${t}</text></g>`}));
+  if(cut){const [ci,ri]=cut,c=cols[ci];
+    if(ri<c.c.length-1){const y=(ri+1)*rh+1;s+=`<line x1="${ci*cw+3}" x2="${ci*cw+cw-1}" y1="${y}" y2="${y}" stroke="#fff3a6" stroke-width="3"/>`}
+    else{const x=(ci+1)*cw+1;s+=`<line x1="${x}" x2="${x}" y1="1" y2="${H+1}" stroke="#fff3a6" stroke-width="3"/>`}}
+  return s+'</svg>'}
+// st: {mode:'cur'|'nhap', N, text, side:'any'|'T'|'X'} — chỉ vẽ phần kết quả (ô nhập là HTML tĩnh, không bị vẽ lại khi đang gõ)
+function tcResults(el,segs,st,o){
+  const {lim,A,kho,nPhien}=o,esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+  let h='',pat,cur=null;
+  if(st.mode==='nhap'){const q=tcParse(st.text);
+    if(!q){el.innerHTML=`<p class="tcerr">Cầu chưa hợp lệ. Gõ độ dài các chuỗi (vd 212; chuỗi từ 10 trở lên thì cách nhau: 2 12 1) hoặc gõ T/X từng phiên (vd TTXTT).</p>`;return}
+    pat={lens:q.lens,side:q.side!=null?q.side:st.side==='any'?null:st.side==='T'}}
+  else{cur=tcCur(segs,st.N);
+    if(!cur){el.innerHTML=`<p class="tcmut">Chưa đủ ${st.N} chuỗi liền nhau để tra.</p>`;return}
+    pat={lens:cur.lens,side:st.side==='any'?null:cur.tai}}
+  const N=pat.lens.length,L=pat.lens[N-1],head=tcFmt(pat.lens.slice(0,-1)),res=tcSearch(segs,pat,lim);
+  h+=`<div class="tccur"><div><div class="tclab">${cur?`Cầu hiện tại · ${N} chuỗi gần nhất`:'Cầu đang tìm'}</div><div class="tcpat">${tcFmt(pat.lens)}</div>
+<div class="tcmut">khớp: <b>${head}${L}x</b> (dừng ở ${L} rồi đổi) hoặc <b>${head}n</b> (n&gt;${L}, chạy tiếp)${pat.side==null?' · không xét màu':` · chuỗi cuối ${pat.side?'Tài':'Xỉu'}`}</div></div>
+${cur?`<div class="tcsv">${tcSvg(cur.seg,cur.R,cur.k,N,cur.i,0,26)}</div>`:''}</div>`;
+  const n=res.dung+res.tiep,z=n?(res.tiep-n/2)/Math.sqrt(n/4):0;
+  const tag=!n?'':n<30?`<span class="tcpill">ít mẫu · chưa nói lên gì</span>`:Math.abs(z)<2?`<span class="tcpill">≈ ngẫu nhiên</span>`:`<span class="tcpill a">lệch (z=${z.toFixed(1)}) · tra nhiều cầu thì thỉnh thoảng sẽ gặp lệch do may</span>`;
+  h+=`<div class="tcsum">Gặp <b>${res.total}</b> lần trong Kho ${kho} (${nPhien.toLocaleString('vi-VN')} phiên)${n?` · dừng ở ${L} (đổi): <b>${res.dung}</b> · chạy tiếp (bệt): <b>${res.tiep}</b> ${tag}`:''}</div>`;
+  if(!res.hits.length)h+=`<p class="tcmut">Chưa gặp cầu này lần nào${N>3?'. Thử cầu ngắn hơn':''}.</p>`;
+  else{h+=`<div class="tclist">`;
+    res.hits.forEach((x,ix)=>{const sg=segs[x.s],ls=tcLens(x,N,A),c=ls.slice(0,N),af=ls.slice(N);
+      const kq=x.kq==='tiep'?`chạy tiếp tới <b>${x.R[x.k].len}</b>`:x.kq==='dung'?`dừng ở <b>${L}</b> rồi đổi`:'<span class="tcmut">chưa có phiên sau</span>';
+      h+=`<div class="tcit"><div class="tcin"><div><b>#${esc(sg[x.i][0])}</b> <span class="tcmut">${ix===0?'· gần nhất':''}</span></div><div>${kq}</div><div class="tcmut">thực tế: <b class="tcw">${tcFmt(c)}</b>${af.length?` → ${tcFmt(af)}`:''}</div></div><div class="tcsv">${tcSvg(sg,x.R,x.k,N,x.i,A,26)}</div></div>`});
+    h+=`</div>`;
+    if(res.total>res.hits.length)h+=`<p class="tcmut">Hiện ${res.hits.length} lần gần nhất / ${res.total} lần.</p>`}
+  h+=`<p class="tcmut tcnote">Viên mờ = cầu khớp · vạch vàng = chỗ giống hiện tại · viên sáng = các phiên về sau (tối đa ${A} chuỗi). Đây là xem lại lịch sử, không phải xác suất.</p>`;
+  el.innerHTML=h;
+}
+/* gắn vào app: dữ liệu = kho đang chọn; tự vẽ lại mỗi lần render() */
+const TC_KEY=KHO_KEY.replace(/kho$/,'tracau.v1');
+let tcSt=(()=>{const d={mode:'cur',N:3,text:'',side:'any'};try{return Object.assign(d,JSON.parse(localStorage.getItem(TC_KEY)||'{}'))}catch(e){return d}})();
+function tcSave(){try{localStorage.setItem(TC_KEY,JSON.stringify(tcSt))}catch(e){}}
+function tcSegs(){const segs=[];let prev=null,cur=null;for(const [p,d] of sorted()){if(!cur||p!==prev+1){cur=[];segs.push(cur)}cur.push([p,sum(d)]);prev=p}return segs}
+function drawTC(){const el=$('#tcres');if(!el)return;
+  document.querySelectorAll('#tcf [data-n]').forEach(b=>b.classList.toggle('on',tcSt.mode==='cur'&&+b.dataset.n===tcSt.N));
+  const segs=tcSegs();if(!segs.length){el.innerHTML='<p class="tcmut">Chưa có dữ liệu trong kho này.</p>';return}
+  tcResults(el,segs,tcSt,{lim:8,A:6,kho:KHO,nPhien:store.size})}
+{const f=$('#tcf');if(f){f.t.value=tcSt.mode==='nhap'?tcSt.text:'';f.side.value=tcSt.side;
+  f.addEventListener('submit',e=>{e.preventDefault();tcSt.text=f.t.value.trim();tcSt.side=f.side.value;tcSt.mode=tcSt.text?'nhap':'cur';tcSave();drawTC()});
+  f.side.addEventListener('change',()=>{tcSt.side=f.side.value;tcSave();drawTC()});
+  f.addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b)return;tcSt.mode='cur';tcSt.N=+b.dataset.n;tcSt.text='';f.t.value='';tcSave();drawTC()})}}
 const beadRO=new ResizeObserver(()=>drawBead());beadRO.observe(bead);{const sg=document.querySelector('.sigc');if(sg)beadRO.observe(sg)}
 const lineRO=new ResizeObserver(drawLine);lineRO.observe(line);
 function showInfo(){
