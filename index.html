@@ -393,6 +393,7 @@ body.popon{overflow:hidden}
 .popcard .fold summary{pointer-events:none;min-height:0}.popcard .fold summary::after{display:none}.popcard .fold summary h2{font-size:16px}
 .popcard .fold details[open]>summary{margin-bottom:8px}
 .kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
+.sgref{margin-top:4px}.sgrefh{font-size:12px;font-weight:700;color:var(--mute);margin:8px 0 2px}.hc2.ref{opacity:.55}
 /* Tra lịch sử cầu */
 .lcol{display:contents}.row2{display:flex;flex-direction:column}.row2 .tlc{order:1}.row2 .sigc{order:2}.row2 .tcc{order:3}
 @media (min-width:1100px){.row2{display:grid}.lcol{display:flex;flex-direction:column;gap:10px;min-width:0;align-self:start}.lcol>.card{margin-bottom:0}.row2 .lcol>.tlc{align-self:stretch}}
@@ -524,7 +525,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">07/12 · o (ô số kiểm chứng luôn hiện)</div>
+<div class="setlab">Phiên bản</div><div class="ver">10/12 · p (chuỗi 3 phiên chỉ để tham khảo)</div>
 </div>
 </details></section>
 </div></main>
@@ -1452,17 +1453,21 @@ function renderSig(all){
   const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};const r=lech(x.h,x.n);
     return {t:x.n<MIN_N?r.t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${r.t}`,c:r.c==='a'?'ok':r.c==='b'?'bad':'g',z:r.z}};
   let T=0,X=0,wT=0,wX=0,nRel=0;
-  const rows=L.map(x=>{const r=rel(x);if(x.pick===1)T++;else if(x.pick===0)X++;
+  // mô hình chuỗi 3 phiên: chỉ để tham khảo, KHÔNG tính phiếu, không dùng để chọn phương án
+  const LV=L.filter(x=>x.k!=='ch3'),LR=L.filter(x=>x.k==='ch3');
+  const rowHtml=(x,r,ref)=>{const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}${ref?' ref':''}">${x.pick?'TÀI':'XỈU'}</span>`;
+    return `<div class="sgr" data-sk="${x.k}" role="button" tabindex="0" aria-haspopup="dialog" title="Bấm để xem chi tiết"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`};
+  const refRows=LR.map(x=>rowHtml(x,rel(x),true)).join('');
+  const rows=LV.map(x=>{const r=rel(x);if(x.pick===1)T++;else if(x.pick===0)X++;
     if(r.z>=Z_LECH&&x.pick!=null){nRel++;if(x.pick)wT+=r.z;else wX+=r.z}
-    const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}">${x.pick?'TÀI':'XỈU'}</span>`;
-    return `<div class="sgr" data-sk="${x.k}" role="button" tabindex="0" aria-haspopup="dialog" title="Bấm để xem chi tiết"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`}).join('');
+    return rowHtml(x,r,false)}).join('');
   // chỉ đưa ra lựa chọn khi có cách lệch rõ (cùng ngưỡng với Cảnh báo bất thường); không thì "chưa có tín hiệu"
-  // luôn đưa ra phương án: có cách lệch rõ → theo các cách đó; không thì theo đa số phiếu; hoà phiếu → theo mô hình chuỗi 3 phiên
-  const p3=C3.pr,relPick=nRel?(wT>wX?1:wX>wT?0:null):null;
-  const fin=relPick!=null?relPick:T!==X?(T>X?1:0):(p3>.5?1:p3<.5?0:(sum(all[all.length-1][1])>=11?1:0));
-  const how=relPick!=null?`${nRel} cách lệch rõ · theo lịch sử, chưa kiểm chứng`:T!==X?`theo đa số phiếu ${Math.max(T,X)}/${T+X} · độ tin ≈ 50%`:`hoà phiếu → theo chuỗi 3 phiên · độ tin ≈ 50%`;
+  // luôn đưa ra phương án: có cách lệch rõ → theo các cách đó; không thì theo đa số phiếu; hoà phiếu → theo phiên vừa ra
+  const relPick=nRel?(wT>wX?1:wX>wT?0:null):null;
+  const fin=relPick!=null?relPick:T!==X?(T>X?1:0):(sum(all[all.length-1][1])>=11?1:0);
+  const how=relPick!=null?`${nRel} cách lệch rõ · theo lịch sử, chưa kiểm chứng`:T!==X?`theo đa số phiếu ${Math.max(T,X)}/${T+X} · độ tin ≈ 50%`:`hoà phiếu → theo phiên vừa ra · độ tin ≈ 50%`;
   const why=nRel?`${nRel} cách lệch rõ trên dữ liệu cũ (|z| ≥ ${Z_LECH.toFixed(2)}). Dữ liệu cũ chưa chắc đúng với phiên mới – xem Kiểm chứng bên dưới.`
-    :`Phương án lấy theo đa số phiếu${T===X?' (hoà phiếu thì theo mô hình chuỗi 3 phiên)':''}. Chưa cách nào lệch rõ khỏi may rủi trên dữ liệu cũ, nên khả năng đúng vẫn ≈ 50%.`;
+    :`Phương án lấy theo đa số phiếu${T===X?' (hoà phiếu thì theo phiên vừa ra)':''}. Chưa cách nào lệch rõ khỏi may rủi trên dữ liệu cũ, nên khả năng đúng vẫn ≈ 50%.`;
   const big=`<span class="sgbig ${fin?'tt':'tx'}">${fin?'TÀI':'XỈU'}</span>`;
   // xác suất mô hình (chuỗi 3 phiên, làm trơn Bayes) – ghi vào nhật ký trước khi có kết quả
   const lg=logForecast(all,fin)||{n:0,pr:.5,mn:0,pn:0,nt:0,na:0},pr=lg.pr;
@@ -1478,8 +1483,8 @@ function renderSig(all){
   const [lo,hi]=wilson(lg.ph,lg.pn),[mlo,mhi]=wilson(lg.mh,lg.mn);
   const tot=T+X||1;
   el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${relPick!=null?'ok':'low'}">${how}</div></div>
-<div class="sgvote"><div class="sgvl"><b>TÀI ${T} phiếu</b><b>XỈU ${X} phiếu</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T||''}</i><i class="mx" style="flex:${X||.0001}">${X||''}</i></div><p class="bt2">Số phiếu của ${L.length} cách tính (các cách dùng chung dữ liệu nên phiếu không độc lập – <b>không phải xác suất</b>). ${why} Mô hình chuỗi 3 phiên làm trơn: P(Tài) ≈ ${pct0(pr)}.</p></div></div>
-<div class="sgl">${rows}</div>
+<div class="sgvote"><div class="sgvl"><b>TÀI ${T} phiếu</b><b>XỈU ${X} phiếu</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T||''}</i><i class="mx" style="flex:${X||.0001}">${X||''}</i></div><p class="bt2">Số phiếu của ${LV.length} cách tính (các cách dùng chung dữ liệu nên phiếu không độc lập – <b>không phải xác suất</b>). ${why}</p></div></div>
+<div class="sgl">${rows}</div>${refRows?`<div class="sgref"><div class="sgrefh">Tham khảo · không tính phiếu</div><div class="sgl">${refRows}</div></div>`:''}
 <div class="kcwrap"><div class="kcst ${fWin?'ok':''}">${fWin?'CÓ MÔ HÌNH VƯỢT 50/50 tại mốc '+look+' phiên – cần theo dõi tiếp':'CHƯA VƯỢT NGẪU NHIÊN'}</div>
 <div class="kcg">
 <div><small>Phiên đã chấm</small><b>${lg.n?lg.n.toLocaleString('vi-VN'):'–'}</b><span>${lg.n?`${lg.nt.toLocaleString('vi-VN')} ghi trước kết quả`:'chưa có'}</span></div>
