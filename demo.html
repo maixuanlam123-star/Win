@@ -398,7 +398,7 @@ body.popon{overflow:hidden}
 /* Chấm 12 phiên */
 .c12 .c12res{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;white-space:nowrap}
 .c12 .ok{color:#2ea05a}.c12 .sai{color:#d9534f}.c12 .bo{color:var(--mute)}
-.c12 .kq{font-weight:800;letter-spacing:2px}.c12 .kq .c12t{color:#d9534f}.c12 .kq .c12x{color:#3a7bd5}
+.c12 .kq{font-weight:800;letter-spacing:2px}.c12 .kq .c12t,.c12 .c12nx .c12t{color:#d9534f}.c12 .kq .c12x,.c12 .c12nx .c12x{color:#3a7bd5}.c12 .c12nx{white-space:nowrap}
 /* Dò cầu hay đúng */
 .dcc .dcsum{font-size:14px;margin:2px 0 8px}.dcc .dcv{padding:8px 10px;border-radius:10px;margin:6px 0;font-weight:700;line-height:1.45}
 .dcv.no{background:rgba(127,127,127,.12)}.dcv.ok{background:rgba(46,160,90,.16)}
@@ -544,7 +544,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · r (chấm phương án 12 phiên gần nhất)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · s (chấm 12 phiên + lựa chọn phiên tới)</div>
 </div>
 </details></section>
 </div></main>
@@ -1153,7 +1153,12 @@ function c12Analyze(all){
         c[y[i]]++;cnt[ki].set(key,c)});
       if(pr){C12_FIX.forEach(([,f],fi)=>pr[fi]=f(y,i));pos.push({si,i,p:g.p[i],y:y[i],pr})}}});
   const last=segs[segs.length-1],L=pos.filter(x=>x.si===segs.length-1).slice(-C12_W);
-  const sc=names.map((n,ni)=>{let ok=0,m=0,s='';for(const x of L){const v=x.pr[ni];if(v==null){s+='-';continue}m++;if(v===x.y){ok++;s+='✓'}else s+='✗'}return {n,ok,m,s}});
+  // lựa chọn cho phiên tới: dùng đoạn cuối + toàn bộ số đếm đã học
+  const ly=last.y,ni0=ly.length,nx=[];
+  C12_FIX.forEach(([,f],fi)=>nx[fi]=ni0>=10?f(ly,ni0):null);
+  C12_K.forEach((k,ki)=>{if(ni0<k){nx[C12_FIX.length+ki]=null;return}let key='';for(let j=ni0-k;j<ni0;j++)key+=ly[j];
+    const c=cnt[ki].get(key)||[0,0];nx[C12_FIX.length+ki]=c[0]===c[1]?null:(c[1]>c[0]?1:0)});
+  const sc=names.map((n,ni)=>{let ok=0,m=0,s='';for(const x of L){const v=x.pr[ni];if(v==null){s+='-';continue}m++;if(v===x.y){ok++;s+='✓'}else s+='✗'}return {n,ok,m,s,nx:nx[ni]}});
   sc.sort((a,b)=>b.ok-a.ok||(b.m?b.ok/b.m:-1)-(a.m?a.ok/a.m:-1));
   // kiểm lại toàn lịch sử
   let tb=0,ob=0,tn=0,on=0,lan=0;
@@ -1162,7 +1167,7 @@ function c12Analyze(all){
     for(let ni=0;ni<names.length;ni++){let o=0;for(let j=s0;j<s0+C12_W;j++){const v=pos[j].pr[ni];if(v!=null&&v===pos[j].y)o++}if(o>bv){bv=o;best=ni}}
     lan++;tb+=C12_W;ob+=bv;
     for(let j=s0+C12_W;j<s0+2*C12_W;j++){const v=pos[j].pr[best];if(v!=null){tn++;if(v===pos[j].y)on++}}}
-  return {enough:L.length===C12_W,L,sc,lan,tb,ob,tn,on,nPos:pos.length,lastLen:last.y.length}}
+  return {enough:L.length===C12_W,L,sc,nextP:last.p[ni0-1]+1,lan,tb,ob,tn,on,nPos:pos.length,lastLen:last.y.length}}
 let c12Key='',c12Res=null;
 function drawC12(){const el=$('#c12res');if(!el)return;const det=el.closest('details');
   const all=sorted(),key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:'');
@@ -1174,12 +1179,12 @@ function drawC12(){const el=$('#c12res');if(!el)return;const det=el.closest('det
   const kq=R.L.map(x=>`<span class="${x.y?'c12t':'c12x'}">${x.y?'T':'X'}</span>`).join('');
   const col=s=>[...s].map(c=>`<span class="${c==='✓'?'ok':c==='✗'?'sai':'bo'}">${c}</span>`).join('');
   const top=R.sc[0],dau=R.sc.filter(x=>x.ok===top.ok);
-  const rows=R.sc.map(x=>`<tr><td>${esc(x.n)}</td><td class="n"><b>${x.ok}</b>/${x.m}</td><td class="c12res">${col(x.s)}</td></tr>`).join('');
+  const rows=R.sc.map(x=>`<tr><td>${esc(x.n)}</td><td class="n"><b>${x.ok}</b>/${x.m}</td><td class="c12res">${col(x.s)}</td><td class="c12nx">${x.nx==null?'<span class="bo">–</span>':x.nx?'<b class="c12t">TÀI</b>':'<b class="c12x">XỈU</b>'}</td></tr>`).join('');
   el.innerHTML=`<div class="dcsum">12 phiên #${esc(R.L[0].p)} → #${esc(R.L[R.L.length-1].p)} (cũ → mới): <span class="kq">${kq}</span></div>
-<div class="dcwrap"><table class="dct"><thead><tr><th>Phương án</th><th>Đúng</th><th>Từng phiên</th></tr></thead><tbody>${rows}</tbody></table></div>
-<div class="dcv no">Đứng đầu 12 phiên: ${dau.map(x=>esc(x.n)).join(', ')} (${top.ok}/${top.m}).<br>
+<div class="dcwrap"><table class="dct"><thead><tr><th>Phương án</th><th>Đúng</th><th>Từng phiên</th><th>Phiên tới</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="dcv no">Đứng đầu 12 phiên (${top.ok}/${top.m}), lựa chọn cho phiên tới #${esc(R.nextP)}: ${dau.map(x=>`${esc(x.n)} → <b>${x.nx==null?'không chọn':x.nx?'TÀI':'XỈU'}</b>`).join('; ')}.<br>
 Kiểm lại trên toàn lịch sử (${nf(R.lan)} lần): chọn phương án đúng nhất trong 12 phiên → trong 12 phiên đó đúng <b>${pc(R.ob,R.tb)}</b>, nhưng ở <b>12 phiên kế tiếp</b> chỉ đúng <b>${pc(R.on,R.tn)}</b> (${nf(R.on)}/${nf(R.tn)}).</div>
-<p class="dcmut">Mỗi phương án chỉ dùng các phiên trước đó để đoán. "-" = phương án không đưa ra lựa chọn ở phiên đó. Con số đáng tin là "12 phiên kế tiếp": nếu gần 50% thì phương án đang đứng đầu không đoán tốt hơn ở các phiên sau. Bảng tự chấm lại khi có phiên mới.</p>`}
+<p class="dcmut">Mỗi phương án chỉ dùng các phiên trước đó để đoán. "-" = phương án không đưa ra lựa chọn ở phiên đó. Cột "Phiên tới" = lựa chọn của từng phương án cho phiên chưa ra, tính theo cùng quy tắc (– = không chọn). Con số đáng tin là "12 phiên kế tiếp": nếu gần 50% thì phương án đang đứng đầu không đoán tốt hơn ở các phiên sau. Bảng tự chấm lại khi có phiên mới.</p>`}
 window.__c12=()=>{c12Key='';drawC12();return c12Res};
 {const el=$('#c12res');const det=el&&el.closest('details');if(det)det.addEventListener('toggle',()=>{if(det.open)drawC12()})}
 window.__dc=()=>{dcKey='';drawDC();return dcRes};
