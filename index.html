@@ -394,6 +394,13 @@ body.popon{overflow:hidden}
 .popcard .fold details[open]>summary{margin-bottom:8px}
 .kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
 .sgref{margin-top:4px}.sgrefh{font-size:12px;font-weight:700;color:var(--mute);margin:8px 0 2px}.hc2.ref{opacity:.55}
+/* Dò cầu hay đúng */
+.dcc .dcsum{font-size:14px;margin:2px 0 8px}.dcc .dcv{padding:8px 10px;border-radius:10px;margin:6px 0;font-weight:700;line-height:1.45}
+.dcv.no{background:rgba(127,127,127,.12)}.dcv.ok{background:rgba(46,160,90,.16)}
+.dct{width:100%;max-width:720px;border-collapse:collapse;font-size:13px}.dct th,.dct td{padding:4px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.dct td.n{text-align:right;white-space:nowrap}.dct .gi{color:#2ea05a;font-weight:700}.dct .ve{color:var(--mute)}.dct .nguoc{color:#d9534f;font-weight:700}
+.dcwrap{overflow-x:auto;max-width:100%}@media (max-width:480px){.dct{font-size:12px}.dct th,.dct td{padding:4px 3px}.dct td.n .ve{display:block}}.dcmut{color:var(--mute);font-size:12.5px;line-height:1.5;margin-top:6px}
+.dccur{display:inline-block;background:#fff3cd;color:#5a4300;border-radius:6px;padding:0 5px;font-size:11px;font-weight:700;margin-left:4px}
 /* Tra lịch sử cầu */
 .lcol{display:contents}.row2{display:flex;flex-direction:column}.row2 .tlc{order:1}.row2 .sigc{order:2}.row2 .tcc{order:3}
 @media (min-width:1100px){.row2{display:grid}.lcol{display:flex;flex-direction:column;gap:10px;min-width:0;align-self:start}.lcol>.card{margin-bottom:0}.row2 .lcol>.tlc{align-self:stretch}}
@@ -470,6 +477,9 @@ body.popon{overflow:hidden}
 <div id="sig"></div>
 </details></section>
 </div>
+<section class="card fold dcc"><details data-k="docau"><summary><h2>Dò cầu hay đúng (kiểm lại ở phần sau)</h2></summary>
+<div id="dcres" aria-live="polite"></div>
+</details></section>
 <div class="duo trio quad">
 <section class="card fold"><details data-k="run" open><summary><h2>Cầu theo chuỗi</h2></summary>
 <div class="runline" id="runline"></div>
@@ -525,7 +535,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">10/12 · p (chuỗi 3 phiên chỉ để tham khảo)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · q (dò cầu hay đúng, kiểm lại ở phần sau)</div>
 </div>
 </details></section>
 </div></main>
@@ -928,7 +938,7 @@ function renderHist(all){
   $('#hcount').textContent=`Đang hiện ${Math.min(shown,rev.length).toLocaleString('vi-VN')} / ${rev.length.toLocaleString('vi-VN')} phiên gần nhất`;
   const sb=$('#selbar');
   if(selP!==null&&store.has(selP)){const d=store.get(selP),t=sum(d);sb.innerHTML=`<span>Phiên <strong>#${esc(selP)}</strong></span><span>${chips(d)}</span><span class="tag ${t>=11?'tai':'xiu'}">${t} · ${tx(t)}</span><button class="x" id="unsel">Bỏ chọn</button>`}else{sb.innerHTML='';selP=null}
-  drawLine();drawBead();showInfo();drawTC();
+  drawLine();drawBead();showInfo();drawTC();drawDC();
 }
 const line=$('#tline');
 function drawLine(){
@@ -1057,6 +1067,58 @@ function drawTC(){const el=$('#tcres');if(!el)return;
   f.side.addEventListener('change',()=>{tcSt.side=f.side.value;tcSave();drawTC()});
   $('#tcres').addEventListener('click',e=>{if(e.target.closest('[data-full]')){tcSt.full=!tcSt.full;tcSave();drawTC()}});
   f.addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b)return;tcSt.mode='cur';tcSt.N=+b.dataset.n;tcSt.text='';f.t.value='';tcSave();drawTC()})}}
+/* ---------- Dò cầu hay đúng ----------
+   Chia các vị trí (chỉ trong đoạn phiên liền nhau) làm 2 nửa theo thời gian.
+   Nửa đầu: dò mọi điều kiện, chọn TOP điều kiện đoán đúng nhiều nhất (≥ DC_MIN lần).
+   Nửa sau: kiểm lại đúng các điều kiện đó (chưa dùng lúc chọn).
+   Một điều kiện chỉ được coi là "giữ được" khi ở nửa sau đúng ≥ 55% và z ≥ 2,71
+   (mức 5% đã chia cho số điều kiện được kiểm lại). Chỉ khi đó app mới đưa ra phương án. */
+const DC_TOP=15,DC_MIN=40,DC_Z=2.71;
+function dcConds(y,d,i){const out=[];
+  for(let k=1;k<=6;k++){let c='';for(let j=k;j>=1;j--)c+=y[i-j]?'T':'X';out.push('Cầu '+c)}
+  const s1=d[i-1][0]+d[i-1][1]+d[i-1][2];out.push('Tổng phiên trước = '+s1);
+  let st=1;while(st<i&&y[i-1-st]===y[i-1])st++;out.push('Bệt '+(y[i-1]?'Tài':'Xỉu')+' '+(st>=7?'≥7':st)+' phiên');
+  const [a,b,c]=d[i-1];out.push(a===b&&b===c?'Phiên trước bộ ba':(a===b||b===c||a===c?'Phiên trước có đôi':'Phiên trước 3 mặt khác nhau'));
+  out.push('Tổng 2 phiên trước = '+(s1+d[i-2][0]+d[i-2][1]+d[i-2][2]));
+  let t=0;for(let j=1;j<=10;j++)t+=y[i-j];out.push('Tài trong 10 phiên trước = '+t);
+  return out}
+function dcAnalyze(all){
+  const segs=[];let cur=null,prev=null;
+  for(const [p,dd] of all){if(!cur||p!==prev+1){cur={y:[],d:[]};segs.push(cur)}cur.y.push(sum(dd)>=11?1:0);cur.d.push(dd);prev=p}
+  const pos=[];segs.forEach((g,si)=>{for(let i=10;i<g.y.length;i++)pos.push([si,i])});
+  if(pos.length<400)return {few:true,n:pos.length};
+  const H=pos.length>>1,st=new Map();
+  pos.forEach(([si,i],ix)=>{const g=segs[si],part=ix<H?0:1;
+    for(const c of dcConds(g.y,g.d,i)){let s=st.get(c);if(!s){s=[0,0,0,0];st.set(c,s)}s[part*2]++;s[part*2+1]+=g.y[i]}});
+  const cand=[];for(const [c,s] of st){const n=s[0],t=s[1];if(n<DC_MIN)continue;const side=t*2>=n?1:0;cand.push({c,side,n1:n,a1:(side?t:n-t)/n,n2:s[2],t2:s[3]})}
+  cand.sort((a,b)=>b.a1-a.a1||b.n1-a.n1);
+  const top=cand.slice(0,DC_TOP);let W=0,N2=0;
+  top.forEach(x=>{const o=x.side?x.t2:x.n2-x.t2;x.o2=o;x.a2=x.n2?o/x.n2:null;x.z2=x.n2?(o-x.n2/2)/Math.sqrt(x.n2/4):0;
+    x.giu=x.n2>=30&&x.a2>=0.55&&x.z2>=DC_Z;W+=o;N2+=x.n2});
+  const last=segs[segs.length-1],now=last.y.length>=10?new Set(dcConds(last.y,last.d,last.y.length)):new Set();
+  top.forEach(x=>x.now=now.has(x.c));
+  return {n:pos.length,H,tried:st.size,cand:cand.length,top,W,N2,giuNow:top.filter(x=>x.giu&&x.now)}}
+let dcKey='',dcRes=null;
+function drawDC(){const el=$('#dcres');if(!el)return;const det=el.closest('details');
+  const all=sorted(),key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:'');
+  if(det&&!det.open){dcKey='';return}
+  if(key===dcKey&&dcRes)return;dcKey=key;
+  if(!all.length){el.innerHTML='<p class="dcmut">Chưa có dữ liệu trong kho này.</p>';return}
+  const R=dcRes=dcAnalyze(all);
+  if(R.few){el.innerHTML=`<p class="dcmut">Cần ít nhất 400 vị trí trong các đoạn phiên liền nhau để dò (hiện có ${R.n}).</p>`;return}
+  const pc=v=>v==null?'–':(v*100).toFixed(1).replace('.',',')+'%',nf=v=>v.toLocaleString('vi-VN');
+  const giuAll=R.top.filter(x=>x.giu);
+  let verdict;
+  if(R.giuNow.length){const x=R.giuNow[0];verdict=`<div class="dcv ok">Có điều kiện đang khớp và giữ được ở phần sau: <b>${esc(x.c)}</b> → ${x.side?'TÀI':'XỈU'} (phần sau đúng ${pc(x.a2)} trên ${x.n2} lần). Vẫn có thể là may: theo dõi tiếp ở các lần dò sau.</div>`}
+  else verdict=`<div class="dcv no">${giuAll.length?`Có ${giuAll.length} điều kiện giữ được ở phần sau, nhưng không điều kiện nào đang khớp với phiên tới.`:`Không điều kiện nào giữ được ở phần sau.`} Không có phương án đã kiểm chứng cho phiên tới – coi như 50/50.</div>`;
+  const rows=R.top.map(x=>`<tr><td>${esc(x.c)}${x.now?'<span class="dccur">đang khớp</span>':''}</td><td>${x.side?'T':'X'}</td><td class="n">${pc(x.a1)} <span class="ve">(${x.n1})</span></td><td class="n">${pc(x.a2)} <span class="ve">(${x.n2})</span></td><td class="${x.giu?'gi':x.a2!=null&&x.a2<0.5?'nguoc':'ve'}">${x.giu?'Giữ được':x.a2!=null&&x.a2<0.5?'Ngược':'Chưa chắc'}</td></tr>`).join('');
+  el.innerHTML=`<div class="dcsum">Đã dò <b>${nf(R.tried)}</b> điều kiện trên <b>${nf(R.n)}</b> vị trí. Phần đầu: ${nf(R.H)} vị trí · phần sau: ${nf(R.n-R.H)} vị trí.<br>
+${DC_TOP} điều kiện "hay đúng" nhất ở phần đầu, kiểm lại ở phần sau: <b>đúng ${nf(R.W)}/${nf(R.N2)} = ${pc(R.N2?R.W/R.N2:null)}</b>.</div>
+${verdict}
+<div class="dcwrap"><table class="dct"><thead><tr><th>Điều kiện</th><th>Đoán</th><th>Phần đầu</th><th>Phần sau</th><th>Kết quả</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p class="dcmut">Cách đọc: "Phần đầu" là tỉ lệ đúng lúc chọn ra điều kiện; "Phần sau" là tỉ lệ đúng trên các phiên chưa dùng lúc chọn – giống như các phiên sắp tới. Thử nhiều điều kiện thì luôn có vài điều kiện trông "hay đúng" nhờ may; chỉ con số phần sau mới cho biết điều kiện có thật. "Giữ được" = phần sau đúng ≥ 55% và vượt mức may rủi (z ≥ 2,71); "Chưa chắc" = trên 50% nhưng chưa vượt mức may rủi; "Ngược" = phần sau đúng dưới 50%. Cột Đoán: T = Tài, X = Xỉu. Mỗi khi có thêm phiên, bảng tự dò lại.</p>`}
+window.__dc=()=>{dcKey='';drawDC();return dcRes};
+{const el=$('#dcres');const det=el&&el.closest('details');if(det)det.addEventListener('toggle',()=>{if(det.open)drawDC()})}
 const beadRO=new ResizeObserver(()=>drawBead());beadRO.observe(bead);{const sg=document.querySelector('.sigc');if(sg)beadRO.observe(sg)}
 const lineRO=new ResizeObserver(drawLine);lineRO.observe(line);
 function showInfo(){
