@@ -542,7 +542,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · s (chấm 12 phiên + lựa chọn phiên tới)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · t (Tổng hợp tính phiếu Chấm 12 phiên + Dò cầu)</div>
 </div>
 </details></section>
 </div></main>
@@ -1105,13 +1105,14 @@ function dcAnalyze(all){
   const last=segs[segs.length-1],now=last.y.length>=10?new Set(dcConds(last.y,last.d,last.y.length)):new Set();
   top.forEach(x=>x.now=now.has(x.c));
   return {n:pos.length,H,tried:st.size,cand:cand.length,top,W,N2,giuNow:top.filter(x=>x.giu&&x.now)}}
-let dcKey='',dcRes=null;
+let dcKey='',dcRes=null,dcAKey='',dcARes=null;
+function dcGet(all){const key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:'');if(key!==dcAKey){dcAKey=key;dcARes=all.length?dcAnalyze(all):null}return dcARes}
 function drawDC(){const el=$('#dcres');if(!el)return;const det=el.closest('details');
   const all=sorted(),key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:'');
   if(det&&!det.open){dcKey='';return}
   if(key===dcKey&&dcRes)return;dcKey=key;
   if(!all.length){el.innerHTML='<p class="dcmut">Chưa có dữ liệu trong kho này.</p>';return}
-  const R=dcRes=dcAnalyze(all);
+  const R=dcRes=dcGet(all);
   if(R.few){el.innerHTML=`<p class="dcmut">Cần ít nhất 400 vị trí trong các đoạn phiên liền nhau để dò (hiện có ${R.n}).</p>`;return}
   const pc=v=>v==null?'–':(v*100).toFixed(1).replace('.',',')+'%',nf=v=>v.toLocaleString('vi-VN');
   const giuAll=R.top.filter(x=>x.giu);
@@ -1166,12 +1167,13 @@ function c12Analyze(all){
     lan++;tb+=C12_W;ob+=bv;
     for(let j=s0+C12_W;j<s0+2*C12_W;j++){const v=pos[j].pr[best];if(v!=null){tn++;if(v===pos[j].y)on++}}}
   return {enough:L.length===C12_W,L,sc,nextP:last.p[ni0-1]+1,lan,tb,ob,tn,on,nPos:pos.length,lastLen:last.y.length}}
-let c12Key='',c12Res=null;
+let c12Key='',c12Res=null,c12AKey='',c12ARes=null;
+function c12Get(all){const key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:'');if(key!==c12AKey){c12AKey=key;c12ARes=all.length?c12Analyze(all):null}return c12ARes}
 function drawC12(){const el=$('#c12res');if(!el)return;const det=el.closest('details');
   const all=sorted(),key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:'');
   if(det&&!det.open){c12Key='';return}
   if(key===c12Key&&c12Res)return;c12Key=key;
-  const R=c12Res=all.length?c12Analyze(all):null;
+  const R=c12Res=c12Get(all);
   if(!R||!R.enough){el.innerHTML=`<p class="dcmut">Cần ít nhất ${10+C12_W} phiên liền nhau ở đoạn cuối để chấm${R?` (đoạn cuối có ${R.lastLen})`:''}.</p>`;return}
   const pc=(a,b)=>b?(a/b*100).toFixed(1).replace('.',',')+'%':'–',nf=v=>v.toLocaleString('vi-VN');
   const kq=R.L.map(x=>`<span class="${x.y?'c12t':'c12x'}">${x.y?'T':'X'}</span>`).join('');
@@ -1549,11 +1551,13 @@ const SIG_DESC={
   pat:'Lấy vài kết quả gần nhất, tìm trong lịch sử các lần gặp đúng dãy đó, xem phiên kế ra Tài hay Xỉu nhiều hơn.',
   avg:'Tính tổng điểm trung bình của các phiên đi sau những mặt xúc xắc vừa ra; từ 10,5 trở lên thì đoán Tài.',
   sum:'Tìm các lần trước gặp đúng tổng điểm vừa ra, xem phiên kế ra Tài hay Xỉu nhiều hơn (cần ít nhất 5 lần mới chọn).',
+  c12:'Chấm 14 phương án (theo bệt, bẻ cầu, đa số, cầu 1-1, theo mẫu 1–8 phiên…) trên 12 phiên gần nhất, theo lựa chọn phiên tới của phương án đúng nhiều nhất (nhiều phương án cùng đứng đầu thì theo đa số của chúng). Số đúng/sai là kết quả của chính cách chọn này trên toàn lịch sử, chấm ở 12 phiên kế tiếp sau mỗi lần chọn.',
+  dc:'Dò 199 điều kiện ở phần đầu dữ liệu, kiểm lại 15 điều kiện hay đúng nhất ở phần sau. Chỉ bỏ phiếu khi có điều kiện vừa giữ được ở phần sau (≥ 55%, z ≥ 2,71) vừa đang khớp với phiên tới. Số đúng/sai là của 15 điều kiện đó ở phần sau.',
   ch3:'Đếm sau mỗi bộ 3 kết quả gần nhất thì phiên kế ra Tài bao nhiêu lần (có làm trơn); P(Tài) trên 50% thì Tài.'};
 // ô chi tiết bên dưới tương ứng với từng cách tính: chuyển nguyên ô vào popup, đóng thì trả về chỗ cũ
-const SIG_CARD={runc:'run',runh:'run',bet:'run',cyc:'cyc',pat:'pat',ch3:'pat',avg:'avg',sum:'avg'};let popMoved=null;
+const SIG_CARD={runc:'run',runh:'run',bet:'run',cyc:'cyc',pat:'pat',ch3:'pat',avg:'avg',sum:'avg',c12:'cham12',dc:'docau'};let popMoved=null;
 function popDetach(){if(!popMoved)return;const {sec,ph,d,open}=popMoved;popMoved=null;if(ph.parentNode){ph.parentNode.insertBefore(sec,ph);ph.remove()}if(d.open!==open)d.open=open}
-function popAttach(k){const dk=SIG_CARD[k],d=dk&&document.querySelector(`.quad details[data-k="${dk}"]`);if(!d)return;
+function popAttach(k){const dk=SIG_CARD[k],d=dk&&document.querySelector(`.quad details[data-k="${dk}"], .dcc details[data-k="${dk}"]`);if(!d)return;
   const sec=d.closest('section'),ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d,open:d.open};
   d.open=true;const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w)}
 function sigPop(k){popDetach();const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)return;
@@ -1578,7 +1582,14 @@ function sigPopClose(){const pop=$('#sgpop');if(!pop||pop.hidden)return;pop.hidd
 function renderSig(all){
   const el=$('#sig');if(!el)return;const wfOpen=WF_OPEN;
   const C3=chain3P(all);SIG.ch3=all.length?{name:'Mô hình chuỗi 3 phiên',pick:C3.pr>.5?1:C3.pr<.5?0:null,h:C3.h,n:C3.n,ev:`P(Tài) ≈ ${pct0(C3.pr)} (3 kết quả gần nhất, làm trơn)`}:null;
-  const L=['runc','runh','cyc','bet','pat','avg','sum','ch3'].filter(k=>SIG[k]).map(k=>Object.assign({k},SIG[k]));SIGL=L;
+  {const R=c12Get(all);SIG.c12=null;
+    if(R&&R.enough){const top=R.sc[0],dau=R.sc.filter(x=>x.ok===top.ok),t=dau.filter(x=>x.nx===1).length,xx=dau.filter(x=>x.nx===0).length;
+      const pick=t>xx?1:xx>t?0:null,nm=dau.length===1?dau[0].n:`${dau.length} phương án cùng đứng đầu`;
+      SIG.c12={name:'Phương án đứng đầu 12 phiên',pick,h:R.on,n:R.tn,ev:`${nm} (${top.ok}/${top.m}) → ${pick==null?(t||xx?'hoà, không chọn':'không chọn'):pick?'Tài':'Xỉu'} · số đúng/sai = ở 12 phiên kế tiếp`}}}
+  {const R=dcGet(all);SIG.dc=null;
+    if(R&&!R.few){const g=R.giuNow[0];
+      SIG.dc={name:'Dò cầu hay đúng',pick:g?g.side:null,h:R.W,n:R.N2,ev:g?`${g.c} giữ được ở phần sau (${(g.a2*100).toFixed(0)}% / ${g.n2} lần)`:'không điều kiện nào vừa giữ được vừa đang khớp → không chọn · số đúng/sai = 15 cầu "hay đúng" kiểm lại ở phần sau'}}}
+  const L=['runc','runh','cyc','bet','pat','avg','sum','c12','dc','ch3'].filter(k=>SIG[k]).map(k=>Object.assign({k},SIG[k]));SIGL=L;
   if(!L.length){el.innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';return}
   const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};const r=lech(x.h,x.n);
     return {t:x.n<MIN_N?r.t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${r.t}`,c:r.c==='a'?'ok':r.c==='b'?'bad':'g',z:r.z}};
