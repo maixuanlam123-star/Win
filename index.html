@@ -542,7 +542,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · t (Tổng hợp tính phiếu Chấm 12 phiên + Dò cầu)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · u (sửa theo kiểm toán: đồng bộ, kho, lưu, OCR)</div>
 </div>
 </details></section>
 </div></main>
@@ -800,14 +800,21 @@ const WEB_APP_URL='https://script.google.com/macros/s/AKfycbyYGbIrja5i5tqrHFTJuO
 const PW_KEY='xucxac.sheetpw.v1';let PEND_KEY='xucxac.pending.v1'+KS,INIT_KEY='xucxac.sheetinit.v1'+KS;
 let kho2OK=false,serverWarn='';
 // K: kho cố định cho cả lần gửi này (đổi kho giữa chừng không làm đổi đích ghi)
-async function ensureKho(K){if(K===1||kho2OK)return;const j=await api({action:'rev',kho:K});if(j.kho!==K){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}kho2OK=true}
+async function ensureKho(K){if(K===1||kho2OK)return;const j=await api({action:'rev',kho:K});if(Number(j.kho)!==K){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}kho2OK=true}
 let sheetOn=false,pend={put:{},del:[]},syncing=false,lastSync=null,sheetErr='',lastPull=0,pullAgain=false,lastRev=null,oldServer=false,polling=false;
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v);return true}catch(e){return false}};
-function pendLoad(){try{const o=JSON.parse(lsGet(PEND_KEY)||'null');if(o&&o.put&&Array.isArray(o.del))pend=o}catch(e){}}
+function pendLoad(){try{const o=JSON.parse(lsGet(PEND_KEY)||'null');if(o&&o.put&&Array.isArray(o.del)){pend=o;pend.base=o.base||{};pend.conf=o.conf||{}}}catch(e){}}
 function pendSave(){return lsSet(PEND_KEY,JSON.stringify(pend))}
 const pendN=()=>Object.keys(pend.put).length+pend.del.length;
+// 03: phản hồi phải ghi rõ đúng kho đã hỏi (thiếu hoặc khác đều từ chối, trước khi đụng vào store/rev/hàng chờ)
+function checkKho(j,K){const k=j.kho==null?null:Number(j.kho);
+  if(k!==K){const e=new Error(k==null?`máy chủ không xác nhận số kho (Code.gs quá cũ) – không nhận dữ liệu, hãy dán Code.gs mới`:`máy chủ trả dữ liệu Kho ${k} trong khi đang mở Kho ${K} – không nhận, giữ nguyên dữ liệu`);e.old=k==null;throw e}}
+const API_TIMEOUT_MS=25000;
 async function api(body){
-  const r=await fetch(WEB_APP_URL,{method:'POST',body:JSON.stringify(Object.assign({kho:KHO},body,{key:lsGet(PW_KEY)||''}))});
+  const ac=typeof AbortController==='function'?new AbortController():null,tm=ac?setTimeout(()=>ac.abort(),API_TIMEOUT_MS):null;
+  let r;try{r=await fetch(WEB_APP_URL,{method:'POST',body:JSON.stringify(Object.assign({kho:KHO},body,{key:lsGet(PW_KEY)||''})),signal:ac?ac.signal:undefined})}
+  catch(e){if(e&&e.name==='AbortError'){const x=new TypeError('máy chủ không trả lời sau '+API_TIMEOUT_MS/1000+' giây');throw x}throw e}
+  finally{if(tm)clearTimeout(tm)}
   if(!r.ok)throw new Error('máy chủ trả lỗi '+r.status);
   let j;try{j=await r.json()}catch(e){throw new Error('máy chủ trả dữ liệu lạ, kiểm tra lại quyền truy cập Web App')}
   if(!j.ok){const e=new Error(j.error||'lỗi máy chủ');e.auth=/^sai mật khẩu/i.test(j.error||'');throw e}
@@ -817,28 +824,42 @@ async function api(body){
 async function flushSheet(){
   if(!sheetOn||syncing||!pendN())return;
   syncing=true;renderSync();
-  const g=GEN,K=KHO,P=pend,PK=PEND_KEY,put=Object.entries(P.put).map(([p,d])=>[Number(p),...d]),del=P.del.slice();
+  const g=GEN,K=KHO,P=pend,PK=PEND_KEY,B=P.base||{},put=Object.entries(P.put).map(([p,d])=>[Number(p),...d,B[p]!=null?B[p]:null]),del=P.del.slice();
+  let needPull=false;
   try{
     await ensureKho(K);
-    let ok=put.map(r=>r[0]),bad=0;
-    if(put.length){const j=await api({action:'save',rows:put,kho:K});
-      // máy chủ phải xác nhận đúng kho đã gửi; sai kho thì giữ nguyên hàng chờ
-      if((j.kho!=null&&Number(j.kho)!==K)||(K===2&&Number(j.kho)!==2))throw new Error(`máy chủ xác nhận sai kho (gửi Kho ${K}, nhận ${j.kho??'không rõ'}) – giữ lại để gửi sau`);
-      if(j.rev!=null&&g===GEN)lastRev=j.rev;
+    let ok=put.map(r=>r[0]),bad=0,cf=[];
+    if(put.length){const rev0=lastRev,j=await api({action:'save',rows:put,kho:K});
+      // máy chủ phải xác nhận đúng kho đã gửi; sai/thiếu kho thì giữ nguyên hàng chờ
+      try{checkKho(j,K)}catch(e){throw new Error('máy chủ xác nhận sai kho: '+e.message+' – giữ lại để gửi sau')}
+      // 02: chỉ coi là đã có đủ dữ liệu khi rev mới = rev đã tải + đúng lần ghi của máy này; khác -> máy khác đã ghi, tải lại
+      if(j.rev!=null&&g===GEN){const mine=j.added!=null?((j.added||j.updated)?1:0):null;
+        if(rev0!=null&&mine!=null&&Number(j.rev)===rev0+mine)lastRev=j.rev;else needPull=true}
+      cf=Array.isArray(j.conflicts)?j.conflicts:[];
       // máy chủ mới trả danh sách phiên đã ghi: chỉ bỏ khỏi hàng chờ đúng những phiên đó
-      if(Array.isArray(j.saved)){const sv=new Set(j.saved.map(Number));ok=ok.filter(p=>sv.has(p));bad=put.length-ok.length}}
-    if(del.length){const j=await api({action:'delete',ps:del,kho:K});if(j.rev!=null&&g===GEN)lastRev=j.rev}
+      if(Array.isArray(j.saved)){const sv=new Set(j.saved.map(Number));ok=ok.filter(p=>sv.has(p));bad=put.length-ok.length-cf.length}}
+    if(del.length){const j=await api({action:'delete',ps:del,kho:K});checkKho(j,K);needPull=true}
     const okS=new Set(ok);
-    put.forEach(([p,a,b,c])=>{const v=P.put[p];if(okS.has(p)&&v&&v.join()===[a,b,c].join())delete P.put[p]});
+    put.forEach(([p,a,b,c])=>{const v=P.put[p];if(okS.has(p)&&v&&v.join()===[a,b,c].join()){delete P.put[p];if(P.base)delete P.base[p]}});
+    // 05: xung đột với Sheet (máy khác đã sửa) -> không gửi lại tự động, đưa vào danh sách chờ duyệt
+    if(cf.length){P.conf=P.conf||{};cf.forEach(c=>{const p=Number(c.p);if(!P.put[p])return;P.conf[p]={mine:P.put[p].slice(),sheet:Array.isArray(c.sheet)?c.sheet.map(Number):null,why:c.why||''};delete P.put[p];if(P.base)delete P.base[p]});needPull=true}
     P.del=P.del.filter(p=>!del.includes(p));
     if(!lsSet(PK,JSON.stringify(P)))throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi');
-    if(bad)throw new Error(`máy chủ chưa nhận ${bad} phiên, sẽ gửi lại`);
-    if(g===GEN){lastSync=new Date();sheetErr=''}
+    if(bad>0)throw new Error(`máy chủ chưa nhận ${bad} phiên, sẽ gửi lại`);
+    if(g===GEN){lastSync=new Date();sheetErr=confN()?`${confN()} phiên khác với Google Sheet (máy khác đã sửa) – cần duyệt`:''}
   }catch(e){if(g===GEN)sheetErr=e instanceof TypeError?'mất kết nối, sẽ gửi lại sau':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
-  syncing=false;renderSync();
+  syncing=false;renderSync();sheetWake();
   if(g!==GEN){if(pullAgain){pullAgain=false;pullSheet()}else flushSheet();return}
   if(pendN()&&!sheetErr)flushSheet();
+  else if(needPull&&!pendN())pullSheet();
 }
+const confN=()=>Object.keys(pend.conf||{}).length;
+// chờ hàng gửi Sheet xong (hoặc lỗi / hết giờ) – dùng cho chế độ tự động để báo đúng "Sheet đã nhận" hay chưa
+let sheetWaiters=[];function sheetWake(){const w=sheetWaiters;sheetWaiters=[];w.forEach(f=>f())}
+function sheetWait(ms){return new Promise(res=>{const done=()=>{clearTimeout(t);res(!syncing&&!pendN()&&!sheetErr?'ok':(sheetErr||'chưa gửi xong'))};
+  const t=setTimeout(()=>{sheetWaiters=sheetWaiters.filter(f=>f!==chk);done()},ms);
+  const chk=()=>{if(syncing||(pendN()&&sheetOn&&!sheetErr))sheetWaiters.push(chk);else done()};
+  if(!sheetOn||!WEB_APP_URL){clearTimeout(t);res(WEB_APP_URL?'chưa kết nối Google Sheet':'ok');return}chk()})}
 async function pullSheet(){
   if(!sheetOn)return;
   if(syncing){pullAgain=true;return}
@@ -847,7 +868,8 @@ async function pullSheet(){
   try{
     const j=await api({action:'list',kho:K}),m=new Map();
     if(g!==GEN){syncing=false;pullAgain=false;pullSheet();return}
-    if(j.kho!==K&&K===2){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}
+    if(K===2&&j.kho==null){const e=new Error('Code.gs trên Google chưa hỗ trợ Kho 2 – dán Code.gs mới rồi triển khai phiên bản mới');e.old=true;throw e}
+    checkKho(j,K);
     if(K===2)kho2OK=true;if(j.rev!=null)lastRev=j.rev;
     j.rows.forEach(([p,a,b,c])=>{const d=[a,b,c];if(Number.isInteger(p)&&okD(d))m.set(p,d)});
     const first=lsGet(INIT_KEY)!=='1';
@@ -855,7 +877,7 @@ async function pullSheet(){
     if(first)for(const [p,d] of store)if(!m.has(p)||m.get(p).join()!==d.join()){if(!m.has(p))pend.put[p]=d.slice()}
     for(const p in pend.put)m.set(Number(p),pend.put[p].slice());
     pend.del.forEach(p=>m.delete(p));
-    store=m;lsSave();if(!pendSave())throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi');lsSet(INIT_KEY,'1');lastSync=new Date();sheetErr='';
+    store=m;const lsOk=lsSave();if(!pendSave())throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi');lsSet(INIT_KEY,'1');lastSync=new Date();sheetErr=lsOk?(confN()?`${confN()} phiên khác với Google Sheet (máy khác đã sửa) – cần duyệt`:''):'đã tải từ Sheet nhưng trình duyệt không lưu được bản trên máy (hết chỗ)';
     if(loadingMsg)status(`Đã tải ${m.size.toLocaleString('vi-VN')} phiên của Kho ${KHO}.`);
     render();if(cur)renderPreview();
   }catch(e){if(g!==GEN){syncing=false;pullAgain=false;pullSheet();return}sheetErr=e instanceof TypeError?'mất kết nối, đang dùng bản trên máy':e.message;if(e.auth){sheetOn=false;lsSet(PW_KEY,null)}}
@@ -870,8 +892,18 @@ function renderSync(){
   if(!WEB_APP_URL){el.innerHTML='<span class="dot off"></span>Chưa gắn link Google Sheet, dữ liệu chỉ lưu trên máy này.';return}
   if(!sheetOn){el.innerHTML=`<form id="pwf" class="pwf"><span class="dot off"></span><label for="pwi">Mật khẩu Google Sheet</label><input id="pwi" type="password" autocomplete="current-password" required><button class="primary" type="submit">Kết nối</button>${sheetErr?`<span class="serr">${esc(sheetErr)}</span>`:''}${pendN()?`<span class="serr">${pendN()} phiên đang chờ gửi – kết nối để gửi lên Sheet</span>`:''}</form>`;return}
   const n=pendN(),t=lastSync?lastSync.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
-  el.innerHTML=`<span class="dot ${sheetErr?'err':syncing?'busy':n?'busy':'on'}"></span>Google Sheet · ${syncing?'đang đồng bộ…':sheetErr?`lỗi: ${esc(sheetErr)}`:n?`${n} thay đổi chờ gửi`:`đã đồng bộ${t?' lúc '+t:''}`} <button type="button" id="syncnow" class="sbtn">Đồng bộ</button><button type="button" id="logout" class="sbtn">Đăng xuất</button>${serverWarn?`<div class="serr">⚠ ${esc(serverWarn)}</div>`:''}`;
+  el.innerHTML=`<span class="dot ${sheetErr?'err':syncing?'busy':n?'busy':'on'}"></span>Google Sheet · ${syncing?'đang đồng bộ…':sheetErr?`lỗi: ${esc(sheetErr)}`:n?`${n} thay đổi chờ gửi`:`đã đồng bộ${t?' lúc '+t:''}`} <button type="button" id="syncnow" class="sbtn">Đồng bộ</button><button type="button" id="logout" class="sbtn">Đăng xuất</button>${serverWarn?`<div class="serr">⚠ ${esc(serverWarn)}</div>`:''}${confHtml()}`;
 }
+// 05: danh sách phiên mà máy này sửa nhưng Sheet đã bị máy khác sửa trước – người dùng chọn giữ bản nào
+function confHtml(){const c=pend.conf||{},ks=Object.keys(c).map(Number).sort((a,b)=>a-b);if(!ks.length)return '';
+  const row=p=>{const x=c[p];return `<li>#${esc(p)}: Sheet <b>${x.sheet?esc(x.sheet.join('-')):'?'}</b> · máy này <b>${esc(x.mine.join('-'))}</b>${x.why==='trung_trong_lo'?' (gửi trùng)':''} <button type="button" class="sbtn" data-cfk="${esc(p)}">Giữ bản Sheet</button><button type="button" class="sbtn" data-cfm="${esc(p)}">Ghi bản máy này</button></li>`};
+  return `<div class="serr" id="confbox">⚠ ${ks.length} phiên khác với Google Sheet – máy khác đã sửa sau lúc máy này đọc. Chọn bản giữ lại:<ul style="margin:4px 0 0;padding-left:18px">${ks.slice(0,20).map(row).join('')}</ul>${ks.length>20?`<div>… và ${ks.length-20} phiên nữa (xử lý 20 phiên đầu trước)</div>`:''}</div>`}
+document.addEventListener('click',e=>{const k=e.target.dataset&&(e.target.dataset.cfk||e.target.dataset.cfm);if(!k||!pend.conf||!pend.conf[k])return;
+  const p=Number(k),x=pend.conf[p],P0=JSON.stringify(pend);delete pend.conf[p];
+  if(e.target.dataset.cfm){pend.base=pend.base||{};pend.put[p]=x.mine.slice();pend.base[p]=x.sheet?x.sheet.join('-'):'';const old=store.get(p);store.set(p,x.mine.slice());
+    if(!lsSave()||!pendSave()){pend=JSON.parse(P0);if(old)store.set(p,old);else store.delete(p);lsSave();status('Trình duyệt hết chỗ lưu – chưa đổi gì.',true);return}render()}
+  else if(!pendSave()){pend=JSON.parse(P0);status('Trình duyệt hết chỗ lưu – chưa đổi gì.',true);return}
+  sheetErr=confN()?`${confN()} phiên khác với Google Sheet (máy khác đã sửa) – cần duyệt`:'';renderSync();if(sheetOn)flushSheet()});
 document.addEventListener('click',e=>{if(e.target.id==='gotoset'){e.preventDefault();$('#setd').open=true;$('#settings').scrollIntoView({behavior:'smooth'});setTimeout(()=>{const i=$('#pwi');if(i)i.focus()},400)}});
 document.addEventListener('submit',e=>{if(e.target.id!=='pwf')return;e.preventDefault();const v=$('#pwi').value;if(!v)return;lsSet(PW_KEY,v);sheetOn=true;sheetErr='';pullSheet()});
 document.addEventListener('click',e=>{if(e.target.id==='syncnow'){sheetErr='';pullSheet()}else if(e.target.id==='logout'){lsSet(PW_KEY,null);sheetOn=false;renderSync()}});
@@ -880,7 +912,7 @@ async function pollSheet(){
   if(!sheetOn||syncing||polling||document.visibilityState!=='visible'||pendN()||(KHO===2&&!kho2OK&&sheetErr))return;
   if(oldServer){if(Date.now()-lastPull>20000)pullSheet();return}
   polling=true;
-  const g=GEN;try{const j=await api({action:'rev'});if(g===GEN&&j.rev!==lastRev)pullSheet()}
+  const g=GEN,K=KHO;try{const j=await api({action:'rev',kho:K});if(g===GEN){checkKho(j,K);if(j.rev!==lastRev)pullSheet()}}
   catch(e){if(/Lệnh không hợp lệ/.test(e.message))oldServer=true}
   polling=false;
 }
@@ -904,11 +936,17 @@ async function writeRolls(put,dels){
     put.forEach(([p,d])=>{touch(p)[p]=d});dels.forEach(p=>{delete touch(p)[p]});
     for(const [k,m] of ch)await db.collection(KHO===2?'rolls2':'rolls').doc('c'+k).set({r:m});
   }
+  // 04: ghi theo kiểu "cả hai hoặc không": lỗi ở bước nào cũng trả store, dữ liệu trên máy và hàng chờ về như cũ
+  const prev=new Map();put.forEach(([p])=>{if(!prev.has(p))prev.set(p,store.has(p)?store.get(p).slice():null)});dels.forEach(p=>{if(!prev.has(p))prev.set(p,store.has(p)?store.get(p).slice():null)});
+  const undoStore=()=>{for(const [p,v] of prev){if(v)store.set(p,v);else store.delete(p)}};
   put.forEach(([p,d])=>store.set(p,d.slice()));dels.forEach(p=>store.delete(p));
-  if(mode==='local'&&!lsSave())throw new Error('trình duyệt không cho lưu dữ liệu');
+  if(mode==='local'&&!lsSave()){undoStore();throw new Error('trình duyệt không cho lưu dữ liệu (hết chỗ) – chưa lưu gì, dữ liệu giữ như cũ')}
   // luôn ghi vào hàng chờ gửi (kể cả khi chưa kết nối Google Sheet): kết nối lại sẽ gửi hết, không mất phiên
-  if(mode==='local'&&WEB_APP_URL){put.forEach(([p,d])=>{pend.put[p]=d.slice();pend.del=pend.del.filter(q=>q!==p)});dels.forEach(p=>{delete pend.put[p];if(!pend.del.includes(p))pend.del.push(p)});
-    if(!pendSave())throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi Google Sheet – phiên đã lưu trên máy nhưng chưa chắc gửi được');renderSync();if(sheetOn)flushSheet()}
+  if(mode==='local'&&WEB_APP_URL){const P0=JSON.stringify(pend);pend.base=pend.base||{};
+    // 05: kèm giá trị gốc (bản máy này đang có trước khi sửa) để máy chủ phát hiện máy khác sửa chen giữa
+    put.forEach(([p,d])=>{if(!(p in pend.put))pend.base[p]=prev.get(p)?prev.get(p).join('-'):'';pend.put[p]=d.slice();pend.del=pend.del.filter(q=>q!==p)});dels.forEach(p=>{delete pend.put[p];delete pend.base[p];if(!pend.del.includes(p))pend.del.push(p)});
+    if(!pendSave()){pend=JSON.parse(P0);undoStore();lsSave();throw new Error('trình duyệt hết chỗ lưu hàng chờ gửi Google Sheet – chưa lưu gì, dữ liệu giữ như cũ')}
+    renderSync();if(sheetOn)flushSheet()}
 }
 
 /* ---------- render ---------- */
@@ -1448,9 +1486,12 @@ function score(models,set,seed,conf,B){
   const D=models.map(m=>{let br=0,L=0,hit=0,tie=0;const dl=new Float64Array(n);set.forEach((s,i)=>{const pr=m.f(s);br+=(pr-s.y)**2;const l=ll(pr,s.y);L+=l;dl[i]=l-ln2;if(Math.abs(pr-.5)<1e-12)tie++;else if((pr>.5?1:0)===s.y)hit++});
     return{n:m.n,N:n,tie,acc:n-tie?hit/(n-tie):null,brier:br/n,ll:L/n,d:L/n-ln2,dl}});
   // điểm bắt đầu khối hợp lệ: cả khối nằm trong một đoạn phiên liên tục
-  const bl=Math.min(WF_BL,n),starts=[];let run=0;
-  for(let i=0;i<n;i++){run=(i&&set[i].p===set[i-1].p+1)?run+1:1;if(run>=bl)starts.push(i-bl+1)}
-  if(!starts.length)for(let i=0;i+bl<=n;i++)starts.push(i);
+  // 11: không bao giờ nối khối qua chỗ thiếu. Không có đoạn liền đủ dài -> thu nhỏ khối theo đoạn dài nhất; quá ngắn (< 5) thì không kết luận
+  let bl=Math.min(WF_BL,n),maxRun=0;const starts=[];let run=0;
+  for(let i=0;i<n;i++){run=(i&&set[i].p===set[i-1].p+1)?run+1:1;if(run>maxRun)maxRun=run}
+  if(maxRun<bl)bl=maxRun;
+  if(bl<5){D.forEach(x=>{x.lo=-Infinity;x.hi=Infinity;x.mc=0;x.insuf=true;let g=0;for(let k=0;k<WF_K;k++){const a0=Math.floor(k*n/WF_K),a1=Math.floor((k+1)*n/WF_K);let t=0;for(let j=a0;j<a1;j++)t+=x.dl[j];if(a1>a0&&t<-1e-12)g++}x.st=g;delete x.dl});return D}
+  run=0;for(let i=0;i<n;i++){run=(i&&set[i].p===set[i-1].p+1)?run+1:1;if(run>=bl)starts.push(i-bl+1)}
   const PS=D.map(x=>{const c=new Float64Array(n+1);for(let j=0;j<n;j++)c[j+1]=c[j]+x.dl[j];return c}),r=rng(seed),bs=D.map(()=>new Float64Array(B)),nb=Math.ceil(n/bl),st=new Int32Array(nb),ln=new Int32Array(nb);
   for(let b=0;b<B;b++){let left=n;for(let k=0;k<nb;k++){st[k]=starts[Math.floor(r()*starts.length)];ln[k]=Math.min(bl,left);left-=ln[k]}
     PS.forEach((c,i)=>{let t=0;for(let k=0;k<nb;k++)t+=c[st[k]+ln[k]]-c[st[k]];bs[i][b]=t/n})}
@@ -1515,13 +1556,14 @@ function logForecast(all,pk){
   const nxt=last+1;
   if(!L.e[nxt]){L.e[nxt]={pr:+pr.toFixed(6),pk,t:now,a,mv:LOG_MV,src:'truoc'};ch=true}
   // ghi kết quả lần đầu thấy (chỉ thêm, không sửa): sửa dữ liệu sau này không đổi điểm đã chấm
-  const r={n:0,br:0,ll:0,mh:0,mn:0,ph:0,pn:0,nt:0,na:0,brt:0,bra:0,fix:0,start:L.start,alpha:a,pr,drop:L.drop||0};
+  const r={n:0,br:0,ll:0,mh:0,mn:0,mht:0,mnt:0,mha:0,mna:0,ph:0,pn:0,nt:0,na:0,brt:0,bra:0,fix:0,start:L.start,alpha:a,pr,drop:L.drop||0};
   for(const k in L.e){const f=L.e[k];if(f.y==null){const d=store.get(Number(k));if(d){f.y=sum(d)>=11?1:0;ch=true}}}
-  if(ch){const ks=Object.keys(L.e);if(ks.length>20000){const old=ks.map(Number).sort((x,y)=>x-y).slice(0,ks.length-20000);old.forEach(k=>delete L.e[k]);L.drop=(L.drop||0)+old.length}
+  // 12: bỏ bớt dòng cũ khi quá 20.000; dời mốc bắt đầu qua các dòng đã bỏ để lần sau không dựng lại rồi bỏ tiếp (đếm lặp)
+  if(ch){const ks=Object.keys(L.e);if(ks.length>20000){const old=ks.map(Number).sort((x,y)=>x-y).slice(0,ks.length-20000);old.forEach(k=>delete L.e[k]);L.drop=(L.drop||0)+old.length;L.start=Math.max(L.start,old[old.length-1])}
     try{localStorage.setItem(LOG_KEY(),JSON.stringify(L))}catch(e){r.saveErr=true}}
   for(const k in L.e){const f=L.e[k];if(f.y==null)continue;const y=f.y,d=store.get(Number(k));if(d&&(sum(d)>=11?1:0)!==y)r.fix++;
     const b=(f.pr-y)**2;r.n++;if(f.src==='anh'){r.na++;r.bra+=b}else{r.nt++;r.brt+=b}r.br+=b;r.ll+=-Math.log(y?f.pr:1-f.pr);
-    const m=f.pr>.5?1:f.pr<.5?0:null;if(m!=null){r.mn++;if(m===y)r.mh++}
+    const m=f.pr>.5?1:f.pr<.5?0:null;if(m!=null){r.mn++;if(m===y)r.mh++;if(f.src==='anh'){r.mna++;if(m===y)r.mha++}else{r.mnt++;if(m===y)r.mht++}}
     if(f.pk===0||f.pk===1){r.pn++;if(f.pk===y)r.ph++}}
   if(r.n){r.br/=r.n;r.ll/=r.n}else{r.br=r.ll=null}
   r.brt=r.nt?r.brt/r.nt:null;r.bra=r.na?r.bra/r.na:null;
@@ -1621,7 +1663,7 @@ function renderSig(all){
   const lockD=WF.lock?new Date(WF.lock.t):new Date(),lockS=`${String(lockD.getDate()).padStart(2,'0')}/${String(lockD.getMonth()+1).padStart(2,'0')}`;
   const nextLook=WF_LOOKS.find(x=>x>fN);
   const ctl=CTL[KHO]&&CTL[KHO].key===WF.key?CTL[KHO]:null,[clo,chi]=ctl?wilson(ctl.bad,ctl.sets):[0,0];
-  const [lo,hi]=wilson(lg.ph,lg.pn),[mlo,mhi]=wilson(lg.mh,lg.mn);
+  const [lo,hi]=wilson(lg.ph,lg.pn),[tlo,thi]=wilson(lg.mht||0,lg.mnt||0),[mlo,mhi]=wilson(lg.mh,lg.mn);
   const tot=T+X||1;
   el.innerHTML=`<div class="sgtop"><div>${big}<div class="sgconf ${relPick!=null?'ok':'low'}">${how}</div></div>
 <div class="sgvote"><div class="sgvl"><b>TÀI ${T} phiếu</b><b>XỈU ${X} phiếu</b></div><div class="mb sgbar"><i class="mt" style="flex:${T||.0001}">${T||''}</i><i class="mx" style="flex:${X||.0001}">${X||''}</i></div><p class="bt2">Số phiếu của ${LV.length} cách tính (các cách dùng chung dữ liệu nên phiếu không độc lập – <b>không phải xác suất</b>). ${why}</p></div></div>
@@ -1629,7 +1671,8 @@ function renderSig(all){
 <div class="kcwrap"><div class="kcst ${fWin?'ok':''}">${fWin?'CÓ MÔ HÌNH VƯỢT 50/50 tại mốc '+look+' phiên – cần theo dõi tiếp':'CHƯA VƯỢT NGẪU NHIÊN'}</div>
 <div class="kcg">
 <div><small>Phiên đã chấm</small><b>${lg.n?lg.n.toLocaleString('vi-VN'):'–'}</b><span>${lg.n?`${lg.nt.toLocaleString('vi-VN')} ghi trước kết quả`:'chưa có'}</span></div>
-<div><small>Mô hình đoán đúng</small><b>${lg.mn?pct0(lg.mh/lg.mn):'–'}</b><span>${lg.mn?`${lg.mh}/${lg.mn} · 95%: ${pct0(mlo)}–${pct0(mhi)}`:'chưa có'}</span></div>
+<div><small>Mô hình đoán đúng · ghi trước</small><b>${lg.mnt?pct0(lg.mht/lg.mnt):'–'}</b><span>${lg.mnt?`${lg.mht}/${lg.mnt} · 95%: ${pct0(tlo)}–${pct0(thi)}`:'chưa có'}</span></div>
+<div><small>Mô hình · tính lại theo ảnh</small><b>${lg.mna?pct0(lg.mha/lg.mna):'–'}</b><span>${lg.mna?`${lg.mha}/${lg.mna} · hồi cứu, không phải dự báo`:'chưa có'}</span></div>
 <div><small>Ô Tổng hợp đúng</small><b>${lg.pn?`${lg.ph}/${lg.pn}`:'–'}</b><span>${lg.pn?`${pct0(lg.ph/lg.pn)} · 95%: ${pct0(lo)}–${pct0(hi)}`:'chưa đưa lựa chọn'}</span></div>
 <div><small>Brier (nhỏ hơn = tốt)</small><b>${lg.n?f3(lg.br):'–'}</b><span>đoán bừa 50/50 = 0,250</span></div>
 ${ctl?`<div><small>Đối chứng báo nhầm</small><b>${ctl.bad}/${ctl.sets}</b><span>mong đợi ≤ 5%</span></div>`:''}
@@ -1740,8 +1783,11 @@ async function readImage(file){
 }
 function autoAlign(rows){
   if(!store.size)return null;
-  const n=rows.length,ps=[...store.keys()],mx=Math.max(...ps),mnp=Math.min(...ps),hits=[];
-  for(let N=mnp;N<=mx+n;N++){let ov=0,bad=0;
+  // 13: chỉ thử những số phiên N làm ít nhất 6 phiên trong ảnh trùng phiên đã lưu (sinh từ mã thực có), không quét cả khoảng mã
+  const n=rows.length,cnt=new Map(),hits=[];
+  for(const p of store.keys()){if(!Number.isSafeInteger(p))continue;for(let k=0;k<n;k++){const N=p+(n-1-k);cnt.set(N,(cnt.get(N)||0)+1)}}
+  const cand=[...cnt].filter(([,c])=>c>=6).map(([N])=>N).sort((a,b)=>a-b);
+  for(const N of cand){let ov=0,bad=0;
     for(let k=0;k<n;k++){const o=store.get(N-(n-1-k));if(o){ov++;if(o.join()!==rows[k].d.join()&&++bad>1)break}}
     if(bad<=1&&ov>=6)hits.push(N)}
   return hits.length===1?hits[0]:null;
@@ -1785,7 +1831,9 @@ async function nextImage(){
   if(!cur&&queue.length)nextImage();
 }
 const verified=r=>r.edited||(r.t!=null&&r.t===sum(r.d)&&!r.u.length);
-const willSave=(r,old)=>!old||(old.join()!==r.d.join()&&(r.edited||(r.t!=null&&r.t===sum(r.d))));
+// sửa phiên ĐÃ LƯU chỉ khi hàng đã xác minh đầy đủ (tổng khớp VÀ không còn ô nghi ngờ) hoặc người dùng tự sửa
+// oldChanges: danh sách phiên đã lưu sẽ bị đổi nếu lưu ảnh hiện tại (để duyệt trước/sau)
+const willSave=(r,old)=>!old||(old.join()!==r.d.join()&&(r.edited||verified(r)));function oldChanges(){return cur?cur.rows.map((r,k)=>[pnum(k),r]).filter(([p,r])=>{const o=store.get(p);return o&&willSave(r,o)}).map(([p,r])=>[p,store.get(p).slice(),r.d.slice()]):[]}
 // Phiên mới nhất 'thật' của kho: bỏ qua số lẻ loi (vd từng gõ nhầm/đọc nhầm 1 số phiên quá xa) – cần ≥4 phiên trong 40 phiên trước nó
 function storeMaxThat(){
   if(!store.size)return null;const ks=[...store.keys()].sort((a,b)=>b-a);
@@ -1881,10 +1929,15 @@ function autoCheck(){
   if(first>max+1&&m<=LIEN_MACH_PHUT)return `không liền mạch: lần lưu trước cách ${Math.round(m)} phút, đã lưu tới #${max} mà ảnh bắt đầu từ #${first} (thiếu ${first-max-1} phiên) – có thể đọc sai số phiên`;
   let ov=0,mis=0,ovAll=0,misAll=0;
   cur.rows.forEach((r,k)=>{const o=store.get(pnum(k));if(!o)return;ovAll++;if(o.join()!==r.d.join())misAll++;if(verified(r)){ov++;if(o.join()!==r.d.join())mis++}});
-  const LI=lechInfo(),allOk=cur.rows.every(r=>r.t!=null&&r.t===sum(r.d));
-  if(LI&&allOk&&cur.ocr===cur.N){autoFix=`sua ${LI.n} phien luu lech tu #${LI.a}`;return null}
+  // 01: chế độ tự động KHÔNG BAO GIỜ sửa phiên đã lưu (kể cả nhánh sửa lệch) – đưa sang duyệt tay có trước/sau
+  {const ch=oldChanges();if(ch.length)return `ảnh khác dữ liệu đã lưu ở ${ch.length} phiên cũ (vd #${ch[0][0]}: đã lưu ${ch[0][1].join('-')}, ảnh đọc ${ch[0][2].join('-')}) – tự động không sửa phiên cũ, cần duyệt tay`}
   // không có phiên trùng để đối chiếu: số phiên chỉ dựa vào chữ đọc được -> kiểm tra thêm theo thời gian
   // lần dán đầu tiên sau hơn 20 phút (đợt mới): vẫn lưu, không chặn theo thời gian/độ chắc số phiên
+  // 09: đợt mới (hơn 20 phút) mà không có phiên trùng: số phiên chỉ dựa vào chữ đọc được.
+  // Đọc rõ (độ chắc ≥ 0,15) hoặc đã khớp theo thời gian thì lưu; đọc mờ mà không đối chiếu được thì cần ảnh thứ hai / duyệt tay.
+  if(!ovAll&&minsSinceSave()>LIEN_MACH_PHUT&&cur.src!=='ocr-time'&&cur.src!=='user'){const cf=cur.rows.hdr?+cur.rows.hdr.conf||0:0,info=saveInfo();
+    if(cf<0.15){let fit=false;if(info&&info.rate&&isFinite(info.t)){const mins=(Date.now()-info.t)/60000,exp=info.max+info.rate*mins,tol=Math.max(30,info.rate*mins*0.3);fit=Math.abs(cur.N-exp)<=tol}
+      if(!fit)return `đợt mới: số phiên #${cur.N} đọc chưa chắc (độ chắc ${cf.toFixed(2)}) và không có phiên trùng để đối chiếu${store.size?` (đã lưu tới #${Math.max(...store.keys())})`:''} – chờ ảnh lượt sau hoặc nhập tay`}}
   if(!ovAll&&minsSinceSave()<=LIEN_MACH_PHUT){const info=saveInfo(),cf=cur.rows.hdr?cur.rows.hdr.conf:0;
     if(info&&info.rate){const mins=(Date.now()-info.t)/60000,exp=info.max+info.rate*mins,tol=Math.max(5,info.rate*mins*0.3);
       if(Math.abs(cur.N-exp)>tol)return `số phiên #${cur.N} không hợp với thời gian (lần lưu trước #${info.max} cách ${Math.round(mins)} phút, dự kiến khoảng #${Math.round(exp)}) – có thể đọc nhầm số`}
@@ -1925,13 +1978,20 @@ $('#preview').addEventListener('click',async e=>{
   if(id==='pvcancel'||id==='pvx'||id==='pvclose'){cur=null;status(id==='pvclose'?'Ảnh này đã có đủ trong dữ liệu.':'');nextImage();return}
   if(id!=='pvsave')return;
   const put=cur.rows.map((r,k)=>[pnum(k),r.d,r]).filter(([p,d,r])=>willSave(r,store.get(p))).map(([p,d])=>[p,d]);
+  if(!autoWait){const ch=oldChanges();if(ch.length&&!confirm(`Lưu ảnh này sẽ SỬA ${ch.length} phiên đã lưu:\n`+ch.slice(0,15).map(([p,o,n])=>`#${p}: ${o.join('-')} → ${n.join('-')}`).join('\n')+(ch.length>15?`\n… và ${ch.length-15} phiên nữa`:'')+'\n\nĐồng ý sửa?')){status('Chưa lưu: bạn không đồng ý sửa phiên cũ. Sửa lại số phiên hoặc xí ngầu rồi lưu, hoặc Huỷ.',true);return}}
   try{const h=cur.rows&&cur.rows.hdr;
     if(h&&h.cells&&cur.N&&String(cur.N)!==h.txt&&['user','align','align-ocrdiff'].includes(cur.src)){
       // chỉ học mặt chữ số khi số phiên đã được DỮ LIỆU xác nhận: ≥3 phiên trùng đã khớp tổng, không phiên nào lệch
       let ov=0,mis=0;cur.rows.forEach((r,k)=>{const o=store.get(pnum(k));if(o&&verified(r)){ov++;if(o.join()!==r.d.join())mis++}});
       if(ov>=3&&mis===0)ocrLearn(h.cells,String(cur.N))}}catch(x){}
   e.target.disabled=true;status('Đang lưu…');
-  try{await writeRolls(put,[]);cur=null;render();status(`Đã lưu ${put.length} phiên.`);markSaved();if(autoWait){autoWait=false;autoMark(true,'luu '+put.length+(autoGap?` (bat dau dot moi, cach quang ${autoGap} phien)`:'')+(autoFix?` (${autoFix})`:''));autoFix=''}nextImage()}
+  try{await writeRolls(put,[]);cur=null;render();markSaved();
+    const onSheet=mode==='local'&&WEB_APP_URL;status(`Đã lưu ${put.length} phiên trên máy${onSheet?(sheetOn?', đang gửi Google Sheet…':' (chưa kết nối Google Sheet, sẽ gửi khi kết nối)'):''}.`);
+    if(autoWait){autoWait=false;const n=put.length,ex=(autoGap?` (bat dau dot moi, cach quang ${autoGap} phien)`:'')+(autoFix?` (${autoFix})`:'');autoFix='';
+      if(onSheet){busy=true;const st=await sheetWait(30000);busy=false;autoMark(true,'luu '+n+ex+(st==='ok'?' sheet ok':' chua gui sheet: '+st))}
+      else autoMark(true,'luu '+n+ex)}
+    else if(onSheet&&sheetOn)sheetWait(30000).then(st=>{if(!cur)status(st==='ok'?`Đã lưu ${put.length} phiên · Google Sheet đã nhận.`:`Đã lưu ${put.length} phiên trên máy · Google Sheet chưa nhận: ${st}. App tự gửi lại.`,st!=='ok')});
+    nextImage()}
   catch(err){e.target.disabled=false;status(err&&err.code==='quota_exceeded'?'Kho dữ liệu đã đầy.':'Lưu không thành công: '+(err&&err.message||err),true);if(autoWait){autoWait=false;cur=null;autoMark(false,'lưu không thành công');nextImage()}}
 });
 $('#img').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';processFiles(f)});
@@ -1966,7 +2026,9 @@ $('#manual').addEventListener('submit',async e=>{
   if(o&&o.join()===d.join()){status(`Phiên #${p} đã có đúng ${d.join('-')}.`);return}
   if(o&&btn.dataset.armed!==String(p)+d.join()){btn.dataset.armed=String(p)+d.join();btn.textContent=`Ghi đè ${o.join('-')}?`;status(`Phiên #${p} đã lưu là ${o.join('-')}. Bấm lần nữa để thay bằng ${d.join('-')}.`,true);setTimeout(()=>{btn.dataset.armed='';btn.textContent='Thêm tay'},5000);return}
   btn.dataset.armed='';btn.textContent='Thêm tay';
-  try{await writeRolls([[p,d]],[]);render();$('#mp').value=String(p+1);status(`Đã lưu phiên #${p}: ${d.join('-')} = ${sum(d)}.`)}
+  try{await writeRolls([[p,d]],[]);render();$('#mp').value=String(p+1);const m=`Đã lưu phiên #${p}: ${d.join('-')} = ${sum(d)}`;
+    if(mode==='local'&&WEB_APP_URL&&sheetOn){status(m+' trên máy, đang gửi Google Sheet…');sheetWait(30000).then(st=>status(st==='ok'?m+' · Google Sheet đã nhận.':m+` trên máy · Google Sheet chưa nhận: ${st}. App tự gửi lại.`,st!=='ok'))}
+    else status(m+(mode==='local'&&WEB_APP_URL?' trên máy (chưa kết nối Google Sheet, sẽ gửi khi kết nối).':'.'))}
   catch(err){status('Lưu không thành công: '+(err&&err.message||err),true)}
 });
 function csv(){return 'phien,xn1,xn2,xn3,tong,ket_qua\n'+sorted().map(([p,d])=>`${p},${d.join(',')},${sum(d)},${tx(sum(d))}`).join('\n')+'\n'}
@@ -1994,17 +2056,22 @@ $('#csvin').addEventListener('change',async e=>{
   // đọc file xong mà đã chuyển kho thì huỷ, không nhập nhầm kho
   if(g!==GEN||K!==KHO){hmsg(`Đã chuyển kho trong lúc đọc file – chưa nhập gì. Hãy nhập lại vào Kho ${KHO} nếu đúng.`,true);return}
   const put=[],conf=[];let bad=0,same=0;
-  txt.split(/\r?\n/).forEach(l=>{const c=l.replace(/^﻿/,'').split(/[,;\t]/).map(s=>s.trim());const p=Number(c[0]),d=c.slice(1,4).map(Number);if(!Number.isInteger(p)||p<=0)return;
+  // 07: gom theo số phiên trước: cùng phiên có nhiều bộ khác nhau trong file -> không nhập, tách ra để duyệt
+  const byP=new Map();
+  txt.split(/\r?\n/).forEach(l=>{const c=l.replace(/^﻿/,'').split(/[,;\t]/).map(s=>s.trim());const p=Number(c[0]),d=c.slice(1,4).map(Number);if(!Number.isSafeInteger(p)||p<=0)return;
     if(!okD(d)||(c[4]!==undefined&&c[4]!==''&&Number(c[4])!==sum(d))){bad++;return}
-    const o=store.get(p);if(!o)put.push([p,d]);else if(o.join()!==d.join())conf.push([p,d,o.slice()]);else same++});
-  const uniq=new Map();put.forEach(([p,d])=>uniq.set(p,d));const add=[...uniq].map(([p,d])=>[p,d]);
+    if(!byP.has(p))byP.set(p,new Map());byP.get(p).set(d.join('-'),d)});
+  const dup=[];
+  for(const [p,vs] of [...byP].sort((a,b)=>a[0]-b[0])){if(vs.size>1){dup.push([p,[...vs.keys()].sort()]);continue}const d=[...vs.values()][0];
+    const o=store.get(p);if(!o)put.push([p,d]);else if(o.join()!==d.join())conf.push([p,d,o.slice()]);else same++}
+  const add=put.slice();
   const cm=new Map();conf.forEach(r=>cm.set(r[0],r));csvConf=[...cm.values()];csvG=g;csvK=K;
-  const badTxt=bad?` Bỏ qua ${bad} dòng lỗi (sai số hoặc tổng không khớp).`:'';
+  const badTxt=(bad?` Bỏ qua ${bad} dòng lỗi (sai số hoặc tổng không khớp).`:'')+(dup.length?` <b>${dup.length} phiên trong file có nhiều bộ xí ngầu khác nhau</b> – không nhập, cần kiểm tra file (vd #${dup[0][0]}: ${dup[0][1].join(' / ')}${dup.length>1?`; #${dup[1][0]}: ${dup[1][1].join(' / ')}`:''}).`:'');
   const confTxt=csvConf.length?` <b>${csvConf.length} phiên trong file khác dữ liệu đã lưu</b> (ví dụ #${csvConf[0][0]}: đã lưu ${csvConf[0][2].join('-')}, file ghi ${csvConf[0][1].join('-')}) – chưa sửa. <button type="button" id="csvover" class="sbtn">Sửa theo file ${csvConf.length} phiên</button>`:'';
   try{
     if(add.length){if(g!==GEN||K!==KHO)throw new Error('đã chuyển kho');await writeRolls(add,[]);render()}
     const t=`${add.length?`Đã nhập ${add.length} phiên mới từ CSV.`:'Không có phiên mới nào trong file CSV.'}${same?` ${same} phiên trùng khớp.`:''}${badTxt}${confTxt}`;
-    hmsg(t,!!bad||!!csvConf.length);if(csvConf.length)$('#histmsg').innerHTML=t;
+    hmsg(t,!!bad||!!csvConf.length||!!dup.length);if(csvConf.length||dup.length)$('#histmsg').innerHTML=t;
   }catch(err){hmsg('Nhập không thành công: '+(err&&err.message||err),true)}
 });
 $('#histmsg').addEventListener('click',async e=>{if(e.target.id!=='csvover'||!csvConf.length)return;
