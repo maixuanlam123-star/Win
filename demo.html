@@ -395,6 +395,13 @@ body.popon{overflow:hidden}
 .popcard .fold details[open]>summary{margin-bottom:8px}
 .kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
 .sgref{margin-top:4px}.sgrefh{font-size:12px;font-weight:700;color:var(--mute);margin:8px 0 2px}.hc2.ref{opacity:.55}
+/* Hàng 3 công cụ: bấm để mở popup */
+.toolrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px}
+.tbtn{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;min-height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit;min-width:0}
+.tbtn:hover{border-color:var(--ink)}.tbtn b{font-size:14px;line-height:1.25}.tbtn span{font-size:12.5px;color:var(--mute);line-height:1.3;overflow-wrap:anywhere}
+.tbtn span .tt{color:#d9534f;font-weight:800}.tbtn span .tx{color:#3a7bd5;font-weight:800}
+#popb.tool .popcard{margin-top:6px;padding-top:0;border-top:0}#popb.tool .popcard h2{display:none}
+@media (max-width:479px){.toolrow{gap:6px;padding:8px}.tbtn{padding:8px;min-height:58px}.tbtn b{font-size:12.5px}.tbtn span{font-size:11.5px}}
 /* Chấm 12 phiên */
 .c12 .c12res{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;white-space:nowrap}
 .c12 .ok{color:#2ea05a}.c12 .sai{color:#d9534f}.c12 .bo{color:var(--mute)}
@@ -478,6 +485,12 @@ body.popon{overflow:hidden}
 #ai3 .aiTools{justify-content:flex-start;margin-top:12px}
 @media(max-width:550px){#ai3 .aiGrid{font-size:11px}#ai3 .aiGrid>*{padding:7px 1px}}
 </style>
+<section class="card toolrow" aria-label="Công cụ phân tích">
+<button type="button" class="tbtn" data-tool="v3"><b>V3 · Tự chọn mô hình</b><span id="tsum-v3">đang học…</span></button>
+<button type="button" class="tbtn" data-tool="dc"><b>Dò cầu hay đúng</b><span id="tsum-dc">–</span></button>
+<button type="button" class="tbtn" data-tool="c12"><b>Chấm 12 phiên</b><span id="tsum-c12">–</span></button>
+</section>
+<div id="toolhide" hidden>
 <section id="ai3" class="card">
 <h2>V3 · Tự chọn mô hình</h2>
 <p id="v3state" role="status"></p>
@@ -488,6 +501,13 @@ body.popon{overflow:hidden}
 <p><b>Dòng kiểm lại "200 phiên kế tiếp"</b>: chạy lại đúng cách chọn này trên toàn lịch sử – cứ mỗi 200 phiên, chọn mô hình đứng đầu 600 phiên trước, rồi chấm chính mô hình đó ở 200 phiên sau (các phiên chưa dùng để chọn). Đây là con số cho biết bộ tự chọn có thật sự đoán tốt hơn 50% hay không.</p>
 <p>V3 chạy ngay trong app (cả điện thoại), dùng thẳng dữ liệu của kho đang mở và tự tính lại khi có phiên mới. Phần học chạy nền nên app không bị đơ; lần đầu khoảng 30 giây trên máy tính, lâu hơn trên điện thoại, sau đó dùng lại kết quả đã lưu nên chỉ vài giây. Kết quả gần giống bản Python cũ nhưng không trùng từng số lẻ (cách chia ngẫu nhiên khác nhau).</p></details>
 </section>
+<section class="card fold dcc"><details data-k="docau"><summary><h2>Dò cầu hay đúng (kiểm lại ở phần sau)</h2></summary>
+<div id="dcres" aria-live="polite"></div>
+</details></section>
+<section class="card fold dcc c12"><details data-k="cham12"><summary><h2>Chấm phương án 12 phiên gần nhất</h2></summary>
+<div id="c12res" aria-live="polite"></div>
+</details></section>
+</div>
 <script src="v3.js"></script>
 
 
@@ -511,12 +531,6 @@ body.popon{overflow:hidden}
 <div id="sig"></div>
 </details></section>
 </div>
-<section class="card fold dcc"><details data-k="docau"><summary><h2>Dò cầu hay đúng (kiểm lại ở phần sau)</h2></summary>
-<div id="dcres" aria-live="polite"></div>
-</details></section>
-<section class="card fold dcc c12"><details data-k="cham12"><summary><h2>Chấm phương án 12 phiên gần nhất</h2></summary>
-<div id="c12res" aria-live="polite"></div>
-</details></section>
 <div class="duo trio quad">
 <section class="card fold"><details data-k="run" open><summary><h2>Cầu theo chuỗi</h2></summary>
 <div class="runline" id="runline"></div>
@@ -572,7 +586,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · x (V3 trong Tổng hợp · tham khảo)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · y (V3, Dò cầu, Chấm 12 phiên: 1 hàng nút, bấm mở popup)</div>
 </div>
 </details></section>
 </div></main>
@@ -1635,7 +1649,7 @@ function popAttach(k){if(k==='v3'){const sec=document.getElementById('ai3');if(!
   const dk=SIG_CARD[k],d=dk&&document.querySelector(`.quad details[data-k="${dk}"], .dcc details[data-k="${dk}"]`);if(!d)return;
   const sec=d.closest('section'),ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d,open:d.open};
   d.open=true;const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w)}
-function sigPop(k){popDetach();const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)return;
+function sigPop(k){popDetach();const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)return;$('#popb').className='';
   const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}">${x.pick?'TÀI':'XỈU'}</span>`;
   let st='';
   if(x.n){const [lo,hi]=wilson(x.h,x.n),r=lech(x.h,x.n),acc=x.h/x.n,z=x.n>=MIN_N?zHalf(x.h,x.n):null;
@@ -1653,6 +1667,23 @@ function sigPop(k){popDetach();const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(
   $('#popb').innerHTML=`<h3 id="popt">${esc(x.name)}</h3><div class="pph">${pk}<span>${esc(x.ev||'')}</span></div>${st}<p class="pds"><b>Cách tính:</b> ${SIG_DESC[k]||''}</p><p class="pnt">Số liệu tính trên dữ liệu Kho ${KHO} hiện có (${store.size.toLocaleString("vi-VN")} phiên). Xem lại lịch sử, không phải xác suất cho phiên tới.</p>`;
   popAttach(k);
   pop.hidden=false;document.body.classList.add('popon');$('#popx').focus()}
+// hàng 3 công cụ: bấm nút -> popup chỉ có nguyên ô tương ứng (đóng thì ô về vùng ẩn)
+const TOOL_T={v3:'V3 · Tự chọn mô hình',dc:'Dò cầu hay đúng',c12:'Chấm phương án 12 phiên gần nhất'};
+function toolPop(k){popDetach();const pop=$('#sgpop');if(!pop)return;$('#popb').className='tool';$('#popb').innerHTML=`<h3 id="popt">${TOOL_T[k]}</h3>`;
+  popAttach(k);pop.dataset.from='';pop.dataset.tool=k;pop.hidden=false;document.body.classList.add('popon');$('#popx').focus()}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.tbtn');if(b)toolPop(b.dataset.tool)});
+function drawTools(all){const set=(id,h)=>{const el=document.getElementById(id);if(el)el.innerHTML=h};
+  const pk=v=>v==null?'không chọn':`<span class="${v?'tt':'tx'}">${v?'TÀI':'XỈU'}</span>`;
+  const n=all.length,nx=n?all[n-1][0]+1:null,V=window.V3LAST;
+  if(n<1000)set('tsum-v3','cần ≥ 1.000 phiên');
+  else if(V&&V.k===KHO&&V.r&&V.r.target===nx){const m=V.r.models[V.r.best];set('tsum-v3',`${esc(m.name)} → ${pk(m.p>.5?1:m.p<.5?0:null)}`)}
+  else set('tsum-v3','đang học…');
+  const D=n?dcGet(all):null;
+  if(!D||D.few)set('tsum-dc','chưa đủ dữ liệu');else if(D.giuNow.length){const g=D.giuNow[0];set('tsum-dc',`${esc(g.c)} → ${pk(g.side)}`)}
+  else set('tsum-dc',`không cầu nào giữ được → không chọn`);
+  const C=n?c12Get(all):null;
+  if(!C||!C.enough)set('tsum-c12','chưa đủ dữ liệu');else{const top=C.sc[0],dau=C.sc.filter(x=>x.ok===top.ok),t=dau.filter(x=>x.nx===1).length,x=dau.filter(x=>x.nx===0).length;
+    set('tsum-c12',`${dau.length===1?esc(dau[0].n.replace(/ \(.*\)$/,'')):dau.length+' phương án'} ${top.ok}/${top.m} → ${pk(t>x?1:x>t?0:null)}`)}}
 function sigPopClose(){const pop=$('#sgpop');if(!pop||pop.hidden)return;pop.hidden=true;popDetach();document.body.classList.remove('popon');const k=pop.dataset.from,b=k&&document.querySelector(`.sgr[data-sk="${k}"]`);if(b)b.focus()}
 function renderSig(all){
   const el=$('#sig');if(!el)return;const wfOpen=WF_OPEN;
@@ -1732,8 +1763,8 @@ ${look?`<table class="tbl">${TH}${mkTb(WF.fin)}</table>`:''}
 }
 function renderBT(all){
   {const key=KHO+':'+all.length+':'+dataHash(all);WF=WFC[KHO];if(!WF||WF.key!==key)WF=WFC[KHO]=Object.assign(walkForward(all,[0.5,2,5,10,20,50]),{key});ALPHA=WF.alpha}
-  SIG={};renderPat(all);renderRun(all);renderAvg(all);renderSig(all);
-  window.v3SigRefresh=()=>{try{const a2=sorted();if(a2.length===all.length&&SIG&&Object.keys(SIG).length)renderSig(a2)}catch(e){}};
+  SIG={};renderPat(all);renderRun(all);renderAvg(all);renderSig(all);drawTools(all);
+  window.v3SigRefresh=()=>{try{const a2=sorted();if(a2.length===all.length&&SIG&&Object.keys(SIG).length){renderSig(a2);drawTools(a2)}}catch(e){}};
   const tx=TX.map(()=>[0,0]),di=DIE.map(()=>[0,0]);
   let hT=[],hD=[],prev=null;
   for(const [p,d] of all){
