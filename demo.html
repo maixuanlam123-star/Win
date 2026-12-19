@@ -395,6 +395,10 @@ body.popon{overflow:hidden}
 .popcard .fold details[open]>summary{margin-bottom:8px}
 .kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
 .sgref{margin-top:4px}.sgrefh{font-size:12px;font-weight:700;color:var(--mute);margin:8px 0 2px}.hc2.ref{opacity:.55}
+/* Chấm 12 phiên */
+.c12 .c12res{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;white-space:nowrap}
+.c12 .ok{color:#2ea05a}.c12 .sai{color:#d9534f}.c12 .bo{color:var(--mute)}
+.c12 .kq{font-weight:800;letter-spacing:2px}.c12 .kq .c12t{color:#d9534f}.c12 .kq .c12x{color:#3a7bd5}
 /* Dò cầu hay đúng */
 .dcc .dcsum{font-size:14px;margin:2px 0 8px}.dcc .dcv{padding:8px 10px;border-radius:10px;margin:6px 0;font-weight:700;line-height:1.45}
 .dcv.no{background:rgba(127,127,127,.12)}.dcv.ok{background:rgba(46,160,90,.16)}
@@ -482,6 +486,9 @@ body.popon{overflow:hidden}
 <section class="card fold dcc"><details data-k="docau"><summary><h2>Dò cầu hay đúng (kiểm lại ở phần sau)</h2></summary>
 <div id="dcres" aria-live="polite"></div>
 </details></section>
+<section class="card fold dcc c12"><details data-k="cham12"><summary><h2>Chấm phương án 12 phiên gần nhất</h2></summary>
+<div id="c12res" aria-live="polite"></div>
+</details></section>
 <div class="duo trio quad">
 <section class="card fold"><details data-k="run" open><summary><h2>Cầu theo chuỗi</h2></summary>
 <div class="runline" id="runline"></div>
@@ -537,7 +544,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · q (dò cầu hay đúng, kiểm lại ở phần sau)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · r (chấm phương án 12 phiên gần nhất)</div>
 </div>
 </details></section>
 </div></main>
@@ -940,7 +947,7 @@ function renderHist(all){
   $('#hcount').textContent=`Đang hiện ${Math.min(shown,rev.length).toLocaleString('vi-VN')} / ${rev.length.toLocaleString('vi-VN')} phiên gần nhất`;
   const sb=$('#selbar');
   if(selP!==null&&store.has(selP)){const d=store.get(selP),t=sum(d);sb.innerHTML=`<span>Phiên <strong>#${esc(selP)}</strong></span><span>${chips(d)}</span><span class="tag ${t>=11?'tai':'xiu'}">${t} · ${tx(t)}</span><button class="x" id="unsel">Bỏ chọn</button>`}else{sb.innerHTML='';selP=null}
-  drawLine();drawBead();showInfo();drawTC();drawDC();
+  drawLine();drawBead();showInfo();drawTC();drawDC();drawC12();
 }
 const line=$('#tline');
 function drawLine(){
@@ -1119,6 +1126,62 @@ ${DC_TOP} điều kiện "hay đúng" nhất ở phần đầu, kiểm lại ở
 ${verdict}
 <div class="dcwrap"><table class="dct"><thead><tr><th>Điều kiện</th><th>Đoán</th><th>Phần đầu</th><th>Phần sau</th><th>Kết quả</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p class="dcmut">Cách đọc: "Phần đầu" là tỉ lệ đúng lúc chọn ra điều kiện; "Phần sau" là tỉ lệ đúng trên các phiên chưa dùng lúc chọn – giống như các phiên sắp tới. Thử nhiều điều kiện thì luôn có vài điều kiện trông "hay đúng" nhờ may; chỉ con số phần sau mới cho biết điều kiện có thật. "Giữ được" = phần sau đúng ≥ 55% và vượt mức may rủi (z ≥ 2,71); "Chưa chắc" = trên 50% nhưng chưa vượt mức may rủi; "Ngược" = phần sau đúng dưới 50%. Cột Đoán: T = Tài, X = Xỉu. Mỗi khi có thêm phiên, bảng tự dò lại.</p>`}
+/* ---------- Chấm phương án 12 phiên gần nhất ----------
+   Mỗi phương án đoán phiên i chỉ từ các phiên trước i (trong cùng đoạn liền nhau, cần ≥ 10 phiên trước).
+   "Theo mẫu k phiên" học dần từ lịch sử (đếm trên mọi đoạn, chỉ dùng phiên đã qua).
+   Kiểm lại: trên toàn lịch sử, cứ mỗi khối 12 vị trí chọn phương án đúng nhiều nhất, rồi chấm nó ở 12 vị trí kế tiếp. */
+const C12_W=12;
+const C12_FIX=[
+  ['Theo bệt (lặp phiên trước)',(y,i)=>y[i-1]],
+  ['Bẻ cầu (đảo phiên trước)',(y,i)=>1-y[i-1]],
+  ['Theo đa số 10 phiên',(y,i)=>{let t=0;for(let j=1;j<=10;j++)t+=y[i-j];return t>5?1:t<5?0:null}],
+  ['Ngược đa số 10 phiên',(y,i)=>{let t=0;for(let j=1;j<=10;j++)t+=y[i-j];return t>5?0:t<5?1:null}],
+  ['Cầu 1-1 (khi 2 phiên trước xen kẽ)',(y,i)=>y[i-1]!==y[i-2]?1-y[i-1]:null],
+  ['Luôn Tài',()=>1],['Luôn Xỉu',()=>0]];
+const C12_K=[1,2,3,4,5,6,8];
+function c12Analyze(all){
+  const segs=[];let cur=null,prev=null;
+  for(const [p,dd] of all){if(!cur||p!==prev+1){cur={y:[],p:[]};segs.push(cur)}cur.y.push(sum(dd)>=11?1:0);cur.p.push(p);prev=p}
+  const names=C12_FIX.map(x=>x[0]).concat(C12_K.map(k=>`Theo mẫu ${k} phiên trước (học dần)`));
+  const cnt=C12_K.map(()=>new Map()),pos=[];
+  segs.forEach((g,si)=>{const y=g.y;
+    for(let i=0;i<y.length;i++){
+      const pr=i>=10?[]:null;
+      C12_K.forEach((k,ki)=>{if(i<k)return;let key='';for(let j=i-k;j<i;j++)key+=y[j];
+        const c=cnt[ki].get(key)||[0,0];
+        if(pr)pr[C12_FIX.length+ki]=c[0]===c[1]?null:(c[1]>c[0]?1:0);
+        c[y[i]]++;cnt[ki].set(key,c)});
+      if(pr){C12_FIX.forEach(([,f],fi)=>pr[fi]=f(y,i));pos.push({si,i,p:g.p[i],y:y[i],pr})}}});
+  const last=segs[segs.length-1],L=pos.filter(x=>x.si===segs.length-1).slice(-C12_W);
+  const sc=names.map((n,ni)=>{let ok=0,m=0,s='';for(const x of L){const v=x.pr[ni];if(v==null){s+='-';continue}m++;if(v===x.y){ok++;s+='✓'}else s+='✗'}return {n,ok,m,s}});
+  sc.sort((a,b)=>b.ok-a.ok||(b.m?b.ok/b.m:-1)-(a.m?a.ok/a.m:-1));
+  // kiểm lại toàn lịch sử
+  let tb=0,ob=0,tn=0,on=0,lan=0;
+  for(let s0=0;s0+2*C12_W<=pos.length;s0+=C12_W){
+    let best=-1,bv=-1;
+    for(let ni=0;ni<names.length;ni++){let o=0;for(let j=s0;j<s0+C12_W;j++){const v=pos[j].pr[ni];if(v!=null&&v===pos[j].y)o++}if(o>bv){bv=o;best=ni}}
+    lan++;tb+=C12_W;ob+=bv;
+    for(let j=s0+C12_W;j<s0+2*C12_W;j++){const v=pos[j].pr[best];if(v!=null){tn++;if(v===pos[j].y)on++}}}
+  return {enough:L.length===C12_W,L,sc,lan,tb,ob,tn,on,nPos:pos.length,lastLen:last.y.length}}
+let c12Key='',c12Res=null;
+function drawC12(){const el=$('#c12res');if(!el)return;const det=el.closest('details');
+  const all=sorted(),key=KHO+':'+all.length+':'+(all.length?all[all.length-1][0]:'');
+  if(det&&!det.open){c12Key='';return}
+  if(key===c12Key&&c12Res)return;c12Key=key;
+  const R=c12Res=all.length?c12Analyze(all):null;
+  if(!R||!R.enough){el.innerHTML=`<p class="dcmut">Cần ít nhất ${10+C12_W} phiên liền nhau ở đoạn cuối để chấm${R?` (đoạn cuối có ${R.lastLen})`:''}.</p>`;return}
+  const pc=(a,b)=>b?(a/b*100).toFixed(1).replace('.',',')+'%':'–',nf=v=>v.toLocaleString('vi-VN');
+  const kq=R.L.map(x=>`<span class="${x.y?'c12t':'c12x'}">${x.y?'T':'X'}</span>`).join('');
+  const col=s=>[...s].map(c=>`<span class="${c==='✓'?'ok':c==='✗'?'sai':'bo'}">${c}</span>`).join('');
+  const top=R.sc[0],dau=R.sc.filter(x=>x.ok===top.ok);
+  const rows=R.sc.map(x=>`<tr><td>${esc(x.n)}</td><td class="n"><b>${x.ok}</b>/${x.m}</td><td class="c12res">${col(x.s)}</td></tr>`).join('');
+  el.innerHTML=`<div class="dcsum">12 phiên #${esc(R.L[0].p)} → #${esc(R.L[R.L.length-1].p)} (cũ → mới): <span class="kq">${kq}</span></div>
+<div class="dcwrap"><table class="dct"><thead><tr><th>Phương án</th><th>Đúng</th><th>Từng phiên</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="dcv no">Đứng đầu 12 phiên: ${dau.map(x=>esc(x.n)).join(', ')} (${top.ok}/${top.m}).<br>
+Kiểm lại trên toàn lịch sử (${nf(R.lan)} lần): chọn phương án đúng nhất trong 12 phiên → trong 12 phiên đó đúng <b>${pc(R.ob,R.tb)}</b>, nhưng ở <b>12 phiên kế tiếp</b> chỉ đúng <b>${pc(R.on,R.tn)}</b> (${nf(R.on)}/${nf(R.tn)}).</div>
+<p class="dcmut">Mỗi phương án chỉ dùng các phiên trước đó để đoán. "-" = phương án không đưa ra lựa chọn ở phiên đó. Con số đáng tin là "12 phiên kế tiếp": nếu gần 50% thì phương án đang đứng đầu không đoán tốt hơn ở các phiên sau. Bảng tự chấm lại khi có phiên mới.</p>`}
+window.__c12=()=>{c12Key='';drawC12();return c12Res};
+{const el=$('#c12res');const det=el&&el.closest('details');if(det)det.addEventListener('toggle',()=>{if(det.open)drawC12()})}
 window.__dc=()=>{dcKey='';drawDC();return dcRes};
 {const el=$('#dcres');const det=el&&el.closest('details');if(det)det.addEventListener('toggle',()=>{if(det.open)drawDC()})}
 const beadRO=new ResizeObserver(()=>drawBead());beadRO.observe(bead);{const sg=document.querySelector('.sigc');if(sg)beadRO.observe(sg)}
