@@ -459,6 +459,35 @@ body.popon{overflow:hidden}
 <div id="status" class="status" role="status"></div>
 <div id="preview"></div>
 </section>
+<style>
+#ai3{border-top:4px solid #bc862f;font-size:14px;line-height:1.55}
+#ai3 h2{margin:0;font-size:19px}
+#ai3 p{margin:.55em 0}
+#ai3 .aiLead,#ai3 .aiTools{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#ai3 .aiLead{margin:12px 0 8px}
+#ai3 .aiLead strong{font-size:20px}
+#ai3 .aiLead span,#ai3 .aiRef,#v3state{color:var(--mute);font-size:13px}
+#ai3 .aiFwd{background:rgba(127,127,127,.12);border-radius:10px;padding:8px 10px;font-weight:700;line-height:1.5}
+#ai3 .aiGrid{display:grid;grid-template-columns:1.3fr .8fr 1.3fr .7fr;font-variant-numeric:tabular-nums}
+#ai3 .aiGrid>*{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right}
+#ai3 .aiGrid>*:nth-child(4n+1){text-align:left}
+#ai3 .aiBest{background:#c4963024;font-weight:700}
+#ai3 button{font-size:13px;padding:6px 10px}
+#ai3 .aiTools{justify-content:flex-start;margin-top:12px}
+@media(max-width:550px){#ai3 .aiGrid{font-size:11px}#ai3 .aiGrid>*{padding:7px 1px}}
+</style>
+<section id="ai3" class="card">
+<h2>V3 · Tự chọn mô hình</h2>
+<p id="v3state" role="status"></p>
+<div id="v3body"></div>
+<div class="aiTools"><button id="v3csv">Nhập CSV</button><button id="v3retry">Tính lại</button><button id="v3log">Tải nhật ký V3</button></div>
+<details><summary>Cách V3 học và chấm điểm</summary>
+<p>App so sánh 600 phiên cuối theo thứ tự thời gian, huấn luyện lại sau mỗi 200 dòng. Chọn mô hình đúng nhiều nhất, nếu hòa thì chọn Brier thấp hơn. Khi xác suất bằng đúng 50%, bảng hồi cứu tính là Tài. Nhật ký chỉ ghi lần dự báo đầu cho mỗi mã trên máy này.</p>
+<p><b>Dòng kiểm lại "200 phiên kế tiếp"</b>: chạy lại đúng cách chọn này trên toàn lịch sử – cứ mỗi 200 phiên, chọn mô hình đứng đầu 600 phiên trước, rồi chấm chính mô hình đó ở 200 phiên sau (các phiên chưa dùng để chọn). Đây là con số cho biết bộ tự chọn có thật sự đoán tốt hơn 50% hay không.</p>
+<p>V3 chỉ chạy trên máy tính bằng CHAY-V3.bat (Python cục bộ). Mở app từ GitHub thì bảng này chỉ hiện hướng dẫn; mọi phần khác của app không đổi.</p></details>
+</section>
+<script src="v3.js"></script>
+
 
 
 
@@ -542,7 +571,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · u (sửa theo kiểm toán: đồng bộ, kho, lưu, OCR)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · v (thêm bảng V3 + kiểm lại 200 phiên kế tiếp)</div>
 </div>
 </details></section>
 </div></main>
@@ -785,7 +814,8 @@ const okD=d=>Array.isArray(d)&&d.length===3&&d.every(x=>Number.isInteger(x)&&x>=
 const sum=d=>d[0]+d[1]+d[2];
 const tx=t=>t>=11?'Tài':'Xỉu';
 const chips=d=>d.map((x,i)=>`<span class="die ${COL[i]}">${esc(x)}</span>`).join('');
-const SEED={2708624:[2,2,5],2708625:[3,3,1],2708626:[1,5,4],2708627:[5,1,5],2708628:[6,3,3],2708629:[3,6,4],2708630:[3,6,5],2708631:[2,5,3],2708632:[6,3,3],2708633:[6,5,1],2708634:[4,4,1],2708635:[4,5,5],2708636:[6,4,5],2708637:[2,5,3],2708638:[3,4,4],2708639:[1,4,4],2708640:[5,4,3],2708641:[4,1,5],2708642:[4,2,2],2708643:[2,5,5],2708644:[3,2,1],2708645:[6,2,4],2708646:[2,3,6],2708647:[6,1,6]};
+const V3LOCAL=location.origin==='http://127.0.0.1:8793';
+const SEED=V3LOCAL?{}:{2708624:[2,2,5],2708625:[3,3,1],2708626:[1,5,4],2708627:[5,1,5],2708628:[6,3,3],2708629:[3,6,4],2708630:[3,6,5],2708631:[2,5,3],2708632:[6,3,3],2708633:[6,5,1],2708634:[4,4,1],2708635:[4,5,5],2708636:[6,4,5],2708637:[2,5,3],2708638:[3,4,4],2708639:[1,4,4],2708640:[5,4,3],2708641:[4,1,5],2708642:[4,2,2],2708643:[2,5,5],2708644:[3,2,1],2708645:[6,2,4],2708646:[2,3,6],2708647:[6,1,6]};
 const KHO_KEY='xucxac.kho',LS_OF=k=>'xucxac.rolls.v1'+(k===2?'.k2':'');
 let KHO=(()=>{try{return localStorage.getItem(KHO_KEY)==='2'?2:1}catch(e){return 1}})(),KS=KHO===2?'.k2':'',LS=LS_OF(KHO),GEN=0;
 let store=new Map(),mode='local',db=null,downloads=null,canWrite=true,loaded=false,cur=null,queue=[],busy=false;
@@ -796,7 +826,7 @@ function status(t,err){for(const s of [$('#status'),$('#pvmsg')]){if(!s)continue
 function sorted(){return [...store.entries()].sort((a,b)=>a[0]-b[0])}
 
 /* ---------- Google Sheet ---------- */
-const WEB_APP_URL='https://script.google.com/macros/s/AKfycbyYGbIrja5i5tqrHFTJuO3ZJT2yLdRUW0lC5Z5aRy7kHZdti2RP5g1-nEzjInJXqgMl4w/exec'; // link Web App Google Apps Script (kết thúc bằng /exec)
+const WEB_APP_URL=V3LOCAL?'':'https://script.google.com/macros/s/AKfycbyYGbIrja5i5tqrHFTJuO3ZJT2yLdRUW0lC5Z5aRy7kHZdti2RP5g1-nEzjInJXqgMl4w/exec'; // link Web App Google Apps Script (kết thúc bằng /exec)
 const PW_KEY='xucxac.sheetpw.v1';let PEND_KEY='xucxac.pending.v1'+KS,INIT_KEY='xucxac.sheetinit.v1'+KS;
 let kho2OK=false,serverWarn='';
 // K: kho cố định cho cả lần gửi này (đổi kho giữa chừng không làm đổi đích ghi)
@@ -963,6 +993,7 @@ function render(){
     return `<div><strong style="color:${CV[i]}">Xí ngầu ${i+1}</strong>${c.map((o,f)=>{const pc=n?o/n*100:0;return `<div class="bar"><span>${f+1}</span><div class="track"><div class="fill" style="width:${pc.toFixed(1)}%;background:${CV[i]}"></div></div><span class="num">${o} · ${pc.toFixed(1)}%</span></div>`}).join('')}<div class="chi">χ² = ${chi.toFixed(2)}</div></div>`}).join('');
   renderBT(all);
   if(window.khoDraw)window.khoDraw();
+  if(loaded&&window.v3Update)window.v3Update(KHO,all);
 }
 
 /* ---------- compact history ---------- */
