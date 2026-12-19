@@ -482,11 +482,11 @@ body.popon{overflow:hidden}
 <h2>V3 · Tự chọn mô hình</h2>
 <p id="v3state" role="status"></p>
 <div id="v3body"></div>
-<div class="aiTools"><button id="v3csv">Nhập CSV</button><button id="v3retry">Tính lại</button><button id="v3log">Tải nhật ký V3</button></div>
+<div class="aiTools"><button id="v3retry">Tính lại</button><button id="v3log">Tải nhật ký V3</button></div>
 <details><summary>Cách V3 học và chấm điểm</summary>
 <p>App so sánh 600 phiên cuối theo thứ tự thời gian, huấn luyện lại sau mỗi 200 dòng. Chọn mô hình đúng nhiều nhất, nếu hòa thì chọn Brier thấp hơn. Khi xác suất bằng đúng 50%, bảng hồi cứu tính là Tài. Nhật ký chỉ ghi lần dự báo đầu cho mỗi mã trên máy này.</p>
 <p><b>Dòng kiểm lại "200 phiên kế tiếp"</b>: chạy lại đúng cách chọn này trên toàn lịch sử – cứ mỗi 200 phiên, chọn mô hình đứng đầu 600 phiên trước, rồi chấm chính mô hình đó ở 200 phiên sau (các phiên chưa dùng để chọn). Đây là con số cho biết bộ tự chọn có thật sự đoán tốt hơn 50% hay không.</p>
-<p>V3 chỉ chạy trên máy tính bằng CHAY-V3.bat (Python cục bộ). Mở app từ GitHub thì bảng này chỉ hiện hướng dẫn; mọi phần khác của app không đổi.</p></details>
+<p>V3 chạy ngay trong app (cả điện thoại), dùng thẳng dữ liệu của kho đang mở và tự tính lại khi có phiên mới. Phần học chạy nền nên app không bị đơ; lần đầu khoảng 30 giây trên máy tính, lâu hơn trên điện thoại, sau đó dùng lại kết quả đã lưu nên chỉ vài giây. Kết quả gần giống bản Python cũ nhưng không trùng từng số lẻ (cách chia ngẫu nhiên khác nhau).</p></details>
 </section>
 <script src="v3.js"></script>
 
@@ -572,7 +572,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · v (thêm bảng V3 + kiểm lại 200 phiên kế tiếp)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · w (V3 chạy ngay trong app, không cần nhập CSV)</div>
 </div>
 </details></section>
 </div></main>
