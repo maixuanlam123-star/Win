@@ -572,7 +572,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · w (V3 chạy ngay trong app, không cần nhập CSV)</div>
+<div class="setlab">Phiên bản</div><div class="ver">19/12 · x (V3 trong Tổng hợp · tham khảo)</div>
 </div>
 </details></section>
 </div></main>
@@ -1626,11 +1626,13 @@ const SIG_DESC={
   sum:'Tìm các lần trước gặp đúng tổng điểm vừa ra, xem phiên kế ra Tài hay Xỉu nhiều hơn (cần ít nhất 5 lần mới chọn).',
   c12:'Chấm 14 phương án (theo bệt, bẻ cầu, đa số, cầu 1-1, theo mẫu 1–8 phiên…) trên 12 phiên gần nhất, theo lựa chọn phiên tới của phương án đúng nhiều nhất (nhiều phương án cùng đứng đầu thì theo đa số của chúng). Số đúng/sai là kết quả của chính cách chọn này trên toàn lịch sử, chấm ở 12 phiên kế tiếp sau mỗi lần chọn.',
   dc:'Dò 199 điều kiện ở phần đầu dữ liệu, kiểm lại 15 điều kiện hay đúng nhất ở phần sau. Chỉ bỏ phiếu khi có điều kiện vừa giữ được ở phần sau (≥ 55%, z ≥ 2,71) vừa đang khớp với phiên tới. Số đúng/sai là của 15 điều kiện đó ở phần sau.',
+  v3:'Bảng V3: học 3 mô hình (Random Forest, XGBoost, Ensemble) trên 77 biến từ các phiên trước, chấm 600 phiên cuối và chọn mô hình đúng nhiều nhất; dòng này lấy lựa chọn của mô hình đó cho phiên tới. Chỉ để tham khảo, không tính phiếu. Số đúng/sai là kết quả của chính cách chọn này ở 200 phiên kế tiếp trên toàn lịch sử (các phiên chưa dùng để chọn).',
   ch3:'Đếm sau mỗi bộ 3 kết quả gần nhất thì phiên kế ra Tài bao nhiêu lần (có làm trơn); P(Tài) trên 50% thì Tài.'};
 // ô chi tiết bên dưới tương ứng với từng cách tính: chuyển nguyên ô vào popup, đóng thì trả về chỗ cũ
 const SIG_CARD={runc:'run',runh:'run',bet:'run',cyc:'cyc',pat:'pat',ch3:'pat',avg:'avg',sum:'avg',c12:'cham12',dc:'docau'};let popMoved=null;
 function popDetach(){if(!popMoved)return;const {sec,ph,d,open}=popMoved;popMoved=null;if(ph.parentNode){ph.parentNode.insertBefore(sec,ph);ph.remove()}if(d.open!==open)d.open=open}
-function popAttach(k){const dk=SIG_CARD[k],d=dk&&document.querySelector(`.quad details[data-k="${dk}"], .dcc details[data-k="${dk}"]`);if(!d)return;
+function popAttach(k){if(k==='v3'){const sec=document.getElementById('ai3');if(!sec)return;const ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d:{open:true},open:true};const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w);return}
+  const dk=SIG_CARD[k],d=dk&&document.querySelector(`.quad details[data-k="${dk}"], .dcc details[data-k="${dk}"]`);if(!d)return;
   const sec=d.closest('section'),ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d,open:d.open};
   d.open=true;const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w)}
 function sigPop(k){popDetach();const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(!x||!pop)return;
@@ -1662,13 +1664,19 @@ function renderSig(all){
   {const R=dcGet(all);SIG.dc=null;
     if(R&&!R.few){const g=R.giuNow[0];
       SIG.dc={name:'Dò cầu hay đúng',pick:g?g.side:null,h:R.W,n:R.N2,ev:g?`${g.c} giữ được ở phần sau (${(g.a2*100).toFixed(0)}% / ${g.n2} lần)`:'không điều kiện nào vừa giữ được vừa đang khớp → không chọn · số đúng/sai = 15 cầu "hay đúng" kiểm lại ở phần sau'}}}
-  const L=['runc','runh','cyc','bet','pat','avg','sum','c12','dc','ch3'].filter(k=>SIG[k]).map(k=>Object.assign({k},SIG[k]));SIGL=L;
+  // V3 (mô hình học máy chạy trong app): chỉ để tham khảo, không tính phiếu
+  {SIG.v3=null;const V=window.V3LAST,n=all.length,nx=n?all[n-1][0]+1:null;
+    if(n>=1000){if(V&&V.k===KHO&&V.r&&V.r.target===nx){const r=V.r,m=r.models[r.best],f=r.forward||{};
+        SIG.v3={name:'V3 · mô hình tự chọn',pick:m.p>.5?1:m.p<.5?0:null,h:f.times?f.next_hits:null,n:f.times?f.next_total:null,
+          ev:`${m.name} · P(Tài) ≈ ${(m.p*100).toFixed(1).replace('.',',')}%${f.times?' · số đúng/sai = mô hình được chọn ở 200 phiên kế tiếp':''}`}}
+      else SIG.v3={name:'V3 · mô hình tự chọn',pick:null,h:null,n:null,ev:'đang học… (xem bảng V3)'}}}
+  const L=['runc','runh','cyc','bet','pat','avg','sum','c12','dc','ch3','v3'].filter(k=>SIG[k]).map(k=>Object.assign({k},SIG[k]));SIGL=L;
   if(!L.length){el.innerHTML='<p class="prnone">Chưa có dữ liệu.</p>';return}
   const rel=x=>{if(x.n==null)return {t:'chưa đo được',c:'g',z:0};const r=lech(x.h,x.n);
     return {t:x.n<MIN_N?r.t:`${(x.h/x.n*100).toFixed(0)}% / ${x.n} lần · ${r.t}`,c:r.c==='a'?'ok':r.c==='b'?'bad':'g',z:r.z}};
   let T=0,X=0,wT=0,wX=0,nRel=0;
   // mô hình chuỗi 3 phiên: chỉ để tham khảo, KHÔNG tính phiếu, không dùng để chọn phương án
-  const LV=L.filter(x=>x.k!=='ch3'),LR=L.filter(x=>x.k==='ch3');
+  const LV=L.filter(x=>x.k!=='ch3'&&x.k!=='v3'),LR=L.filter(x=>x.k==='ch3'||x.k==='v3');
   const rowHtml=(x,r,ref)=>{const pk=x.pick==null?'<span class="hc2 na">—</span>':`<span class="hc2 ${x.pick?'tt':'tx'}${ref?' ref':''}">${x.pick?'TÀI':'XỈU'}</span>`;
     return `<div class="sgr" data-sk="${x.k}" role="button" tabindex="0" aria-haspopup="dialog" title="Bấm để xem chi tiết"><div class="sgn">${esc(x.name)}<small>${esc(x.ev||'')}</small></div>${pk}<span class="lt ${r.c}">${r.t}</span></div>`};
   const refRows=LR.map(x=>rowHtml(x,rel(x),true)).join('');
@@ -1725,6 +1733,7 @@ ${look?`<table class="tbl">${TH}${mkTb(WF.fin)}</table>`:''}
 function renderBT(all){
   {const key=KHO+':'+all.length+':'+dataHash(all);WF=WFC[KHO];if(!WF||WF.key!==key)WF=WFC[KHO]=Object.assign(walkForward(all,[0.5,2,5,10,20,50]),{key});ALPHA=WF.alpha}
   SIG={};renderPat(all);renderRun(all);renderAvg(all);renderSig(all);
+  window.v3SigRefresh=()=>{try{const a2=sorted();if(a2.length===all.length&&SIG&&Object.keys(SIG).length)renderSig(a2)}catch(e){}};
   const tx=TX.map(()=>[0,0]),di=DIE.map(()=>[0,0]);
   let hT=[],hD=[],prev=null;
   for(const [p,d] of all){

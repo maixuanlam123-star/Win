@@ -273,6 +273,7 @@ window.v3Update=(()=>{
       fe.textContent='Kiểm lại trên toàn lịch sử ('+f.times+' lần chọn, từ #'+f.first+'): mô hình được chọn đúng '+pct(f.win_hits/f.win_total)+' trong 600 phiên dùng để chọn, nhưng ở 200 phiên kế tiếp chỉ đúng '+pct(f.next_hits/f.next_total)+' ('+f.next_hits.toLocaleString('vi-VN')+'/'+f.next_total.toLocaleString('vi-VN')+(Math.abs(z)<1.96?', ≈ đoán bừa':z>0?', cao hơn 50% rõ rệt – cần theo dõi tiếp':', thấp hơn 50% rõ rệt')+'). Số lần chọn RF/XGB/Ensemble: '+f.picks.join('/')+'.'}
     else fe.textContent='Kiểm lại "200 phiên kế tiếp": cần ít nhất 1.601 phiên liền dữ liệu.';
     try{panel.querySelector('.aiLog').textContent=journal(k,rows,r)}catch(e){panel.querySelector('.aiLog').textContent='Không lưu được nhật ký V3 (bộ nhớ trình duyệt đầy).'}
+    window.V3LAST={k,r};if(window.v3SigRefresh)window.v3SigRefresh();
   }
   // Web Worker dựng từ chính mã bộ học (chạy được cả trên GitHub, claude.ai và khi mở file trực tiếp)
   let worker=null;
