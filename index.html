@@ -637,7 +637,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">20/12 · V4.2 (thêm khung Kiểm chứng V3 · V4; V3/V4/Dò cầu/Chấm 12 vào Tham khảo · không tính phiếu; sửa lịch học, độ phủ quyết định, nhật ký đính chính; chạy song song B3/B7/C1/C6 thử nghiệm; giữ nguyên V3, Dò cầu, Chấm 12 phiên)</div>
+<div class="setlab">Phiên bản</div><div class="ver">20/12 · V4.2 (thêm khung Kiểm chứng V3 · V4; V3/V4/Dò cầu/Chấm 12 vào Tham khảo · không tính phiếu; thêm ô V3, V4 đoán đúng; sửa lịch học, độ phủ quyết định, nhật ký đính chính; chạy song song B3/B7/C1/C6 thử nghiệm; giữ nguyên V3, Dò cầu, Chấm 12 phiên)</div>
 </div>
 </details></section>
 </div></main>
@@ -1739,6 +1739,7 @@ async function drawKC34(){const el=document.getElementById('kc34b');if(!el)retur
   try{if(window.V4Log){const H=await window.V4Log.history(k);for(const {f:x,head} of H){if(x.strategy!=='A2'||!head||head.first==null)continue;v4.n++;const s=sideP(x.p_tai);
       if(x.p_tai!=null&&isFinite(x.p_tai)){v4.b+=(x.p_tai-head.first)**2;v4.nb++}if(s!=null){v4.d++;if(s===head.first)v4.h++}}}else v4.ok=false}catch(e){v4.ok=false}
   if(g!==KC34G||k!==KHO)return;
+  {const key=JSON.stringify([k,v3,v4]);if(key!==window.KC34K){window.KC34K=key;window.KC34S={k,v3,v4};if(window.v3SigRefresh)setTimeout(window.v3SigRefresh,0)}}
   const S4=window.__v4&&window.__v4(),R4=S4&&S4.res&&S4.res.kho===k?S4.res:null;let hc={n:0,h:0};
   if(R4)for(const w of R4.win){const s=w.sel?sideP(w.sel[1]):null;if(s==null||w.y==null)continue;hc.n++;if(s===w.y)hc.h++}
   const box=(t,b,sp)=>`<div><small>${t}</small><b>${b}</b><span>${sp}</span></div>`;
@@ -1835,6 +1836,7 @@ function renderSig(all){
 <div><small>Mô hình · tính lại theo ảnh</small><b>${lg.mna?pct0(lg.mha/lg.mna):'–'}</b><span>${lg.mna?`${lg.mha}/${lg.mna} · hồi cứu, không phải dự báo`:'chưa có'}</span></div>
 <div><small>Ô Tổng hợp đúng</small><b>${lg.pn?`${lg.ph}/${lg.pn}`:'–'}</b><span>${lg.pn?`${pct0(lg.ph/lg.pn)} · 95%: ${pct0(lo)}–${pct0(hi)}`:'chưa đưa lựa chọn'}</span></div>
 <div><small>Brier (nhỏ hơn = tốt)</small><b>${lg.n?f3(lg.br):'–'}</b><span>đoán bừa 50/50 = 0,250</span></div>
+${(()=>{const K=window.KC34S&&window.KC34S.k===KHO?window.KC34S:null,t=(nm,h,n)=>{if(!n)return `<div><small>${nm} đoán đúng · ghi trước</small><b>–</b><span>chưa có phiên nào được chấm</span></div>`;const [a,b]=wilson(h,n);return `<div><small>${nm} đoán đúng · ghi trước</small><b>${pct0(h/n)}</b><span>${h}/${n} · 95%: ${pct0(a)}–${pct0(b)}</span></div>`};return K?t('V3',K.v3.h,K.v3.n)+t('V4',K.v4.h,K.v4.d):''})()}
 ${ctl?`<div><small>Đối chứng báo nhầm</small><b>${ctl.bad}/${ctl.sets}</b><span>mong đợi ≤ 5%</span></div>`:''}
 </div>
 ${WF.lockErr?`<p class="serr">${esc(WF.lockErr)}</p>`:''}${lg.saveErr?`<p class="serr">Không lưu được nhật ký dự báo (trình duyệt hết chỗ?) – các phiên mới chưa được ghi.</p>`:''}${WF.changed?'<p class="serr">Dữ liệu trước mốc khoá đã sửa/bổ sung sau khi khoá – tham số vẫn giữ như lúc khoá.</p>':''}
