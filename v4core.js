@@ -437,6 +437,8 @@ function V4Factory(V3Factory) {
       }
     }
     return { decide: decide, learn: learn, state: function () { return { n_hist: hist.length, switches: Object.assign({ B9: b9.switches }, sw), n_dis: disTotal }; },
+      // quyết định cho mục tiêu ĐANG CHỜ mà không đổi trạng thái (decide chỉ đổi b9) – dùng khi chạy nối tiếp
+      peek: function (now, t) { var save = JSON.stringify(b9), o = decide(now, t); b9 = JSON.parse(save); return o; },
       snapshot: function () { return JSON.parse(JSON.stringify({ hist: hist, cur: cur, pair: pair, dis: dis, disTotal: disTotal, b9: b9, sw: sw })); },
       restore: function (S) { hist = S.hist; cur = S.cur; pair = S.pair; dis = S.dis; disTotal = S.disTotal; b9 = S.b9; sw = S.sw; } };
   }

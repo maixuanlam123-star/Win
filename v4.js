@@ -17,7 +17,7 @@ window.v4Update = (() => {
 
   /* ---------- Web Worker dựng từ chính mã lõi ---------- */
   function workerMain(C) {
-    var mem = {}, jobs = {};
+    var mem = {}, jobs = {}, RS = {};
     function compactSM(sm) { var o = {}; for (var k in sm) { var x = sm[k]; o[k] = { s: x.status, p: x.p, n: x.n, a: x.a, L: x.L, K: x.K, r: x.reason }; } return o; }
     function expandSM(c) { var o = {}; for (var k in c) { var x = c[k]; o[k] = { status: x.s, p: x.p, n: x.n, a: x.a, L: x.L, K: x.K, reason: x.r }; } return o; }
     function firstDiff(a, b) { if (!a) return 0; var m = Math.min(a.length, b.length); for (var i = 0; i < m; i++) { var x = a[i], y = b[i]; if (x[0] !== y[0] || x[1] !== y[1] || x[2] !== y[2] || x[3] !== y[3]) return i; } return m; }
@@ -36,20 +36,41 @@ window.v4Update = (() => {
       // RF/XGB: lịch cố định (mốc 400, bước 200); cache riêng V4.2, độc lập cache V3
       var mc = new Map(Object.entries(d.mlcache || {})), mlAdd = {};
       var ml = C.mlPredictions(st, d.kho, { get: function (k) { return mc.get(k); }, set: function (k, v) { mc.set(k, v); mlAdd[k] = v; } }, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); }, cfg);
-      var states = {}, win = [], last = null, lastOut = null, runner = C.makeRunner(cfg);
-      C.replay(st, d.kho, cfg, ml, { predictFn: function (t) { return C.combine(st, t, cfg, ml, t < cfg.init_rows ? null : expandSM(sm[t])); },
+      // V4.2 tăng tốc: chạy tuần tự NỐI TIẾP. Các mục tiêu đã biết nhãn (t ≤ n−1) chỉ phụ thuộc phần dữ liệu trước nó,
+      // nên giữ trạng thái (lịch sử bộ chọn, luồng song song, đếm trạng thái, cửa sổ 1.000) và chỉ chạy thêm các mục tiêu mới.
+      // Mục tiêu đang chờ (t = n) chạy trên bản sao, không làm đổi trạng thái giữ lại. Dữ liệu cũ bị sửa → chạy lại từ đầu.
+      var pf = function (t) { return C.combine(st, t, cfg, ml, t < cfg.init_rows ? null : expandSM(sm[t])); };
+      var okR = function (R) { return R && R.key === d.code && R.n0 >= 1 && R.n0 <= n && C.revision(rows.slice(0, R.n0)) === R.rev0; };
+      var R = RS[d.kho]; RS[d.kho] = null;
+      if (!okR(R)) { R = null; var S = d.rstate; if (okR(S)) { var rn = C.makeRunner(cfg); rn.restore(S.runner); R = { key: S.key, n0: S.n0, rev0: S.rev0, hist: S.hist, current: S.current, runner: rn, states: S.states, win: S.win, saved: S.n0 }; } }
+      if (!R) R = { key: d.code, n0: 1, rev0: null, hist: [], current: null, runner: C.makeRunner(cfg), states: {}, win: [], saved: 0 };
+      var resumedFrom = R.n0, tR = Date.now();
+      var out = C.replay(st, d.kho, cfg, ml, { from: R.n0, to: n - 1, hist: R.hist, current: R.current, predictFn: pf,
+        onRow: function (r) {
+          R.states[r.state] = (R.states[r.state] || 0) + 1;
+          if (r.t < cfg.init_rows) return;
+          var now = {}; for (var i = 0; i < C.IDS.length; i++) now[C.IDS[i]] = r.models[C.IDS[i]].p;
+          var o = R.runner.decide(now, r.t);
+          if (r.actual != null) {
+            R.win.push({ t: r.t, target: r.target, y: r.actual, p: now, sel: r.sel && r.sel.status === 'ok' ? [r.sel.selected, r.sel.p] : null, maj: r.base.MAJ600, v3: r.v3 ? r.v3.p : null,
+              s: { B3: o.B3.p, B7: o.B7.p, C1: o.C1.p, C6: o.C6.p }, agree: o._agree });
+            if (R.win.length > 1000) R.win.shift();
+            R.runner.learn(now, o, r.actual);
+          }
+        } });
+      R.current = out.current; R.n0 = Math.max(R.n0, n); R.rev0 = R.n0 === n ? d.revision : C.revision(rows.slice(0, R.n0));
+      var states = Object.assign({}, R.states), win = R.win, last = null, lastOut = null, runner = R.runner;
+      C.replay(st, d.kho, cfg, ml, { from: n, to: n, hist: R.hist, current: R.current, predictFn: pf,
         onRow: function (r) {
           states[r.state] = (states[r.state] || 0) + 1; last = r;
           if (r.t < cfg.init_rows) return;
           var now = {}; for (var i = 0; i < C.IDS.length; i++) now[C.IDS[i]] = r.models[C.IDS[i]].p;
-          var o = runner.decide(now, r.t); lastOut = o;
-          if (r.actual != null) {
-            win.push({ t: r.t, target: r.target, y: r.actual, p: now, sel: r.sel && r.sel.status === 'ok' ? [r.sel.selected, r.sel.p] : null, maj: r.base.MAJ600, v3: r.v3 ? r.v3.p : null,
-              s: { B3: o.B3.p, B7: o.B7.p, C1: o.C1.p, C6: o.C6.p }, agree: o._agree });
-            if (win.length > 1000) win.shift();
-            runner.learn(now, o, r.actual);
-          }
+          lastOut = R.runner.peek(now, r.t);
         } });
+      RS[d.kho] = R;
+      var rstate = null;
+      if (!d.noPersist && (resumedFrom === 1 || !R.saved || n - R.saved >= 100)) { rstate = { key: R.key, n0: R.n0, rev0: R.rev0, hist: R.hist, current: R.current, runner: R.runner.snapshot(), states: R.states, win: R.win }; R.saved = R.n0; }
+      var replaySecs = (Date.now() - tR) / 1000;
       var latest = C.predictTarget(st, n, cfg, ml, true);
       mem[d.kho] = { revision: d.revision, rows: rows, st: st };
       var models = {}; for (var k in latest.models) { var x = latest.models[k]; models[k] = { status: x.status, p: x.p, n: x.n, a: x.a, raw: x.raw, L: x.L, K: x.K, reason: x.reason, before: x.before, after: x.after, trained_rows: x.trained_rows }; }
@@ -57,7 +78,7 @@ window.v4Update = (() => {
       if (lastOut) { strat = { agree: lastOut._agree, n_dis: lastOut._ndis, switches: runner.state().switches }; ['B3', 'B7', 'C1', 'C6'].forEach(function (k) { var v = lastOut[k]; strat[k] = { p: v.p, id: v.id || null, w: v.w == null ? null : v.w, warmup: !!v.warmup, reason: v.reason || null }; }); }
       postMessage({ id: d.id, type: 'predict', kho: d.kho, revision: d.revision, request_id: d.request_id, target: latest.target, last_id: rows[n - 1][0],
         status: last.state, sel: last.sel, models: models, v3: last.v3, base: last.base, states: states, win: win, strat: strat, ml_reason: ml.reason || null, ml_from: ml.from, ml_missing: ml.missing || [],
-        reused: reused, computed: todo, seconds: (Date.now() - t0) / 1000, cache: { code: d.code, rows: rows, sm: sm }, mlAdd: mlAdd });
+        reused: reused, computed: todo, seconds: (Date.now() - t0) / 1000, cache: { code: d.code, rows: rows, sm: sm }, mlAdd: mlAdd, rstate: rstate, resumed_from: resumedFrom, replay_seconds: replaySecs });
     }
     function neighbors(d) {
       var M = mem[d.kho]; if (!M || M.revision !== d.revision) throw new Error('Dữ liệu đã đổi, đang tính lại – thử lại sau giây lát.');
@@ -126,7 +147,7 @@ window.v4Update = (() => {
   }
   const SRC = 'var V3F=(' + V3Factory.toString() + ');var V4F=(' + V4Factory.toString() + ');(' + workerMain.toString() + ')(V4F(V3F));';
   const mkWorker = () => new Worker(URL.createObjectURL(new Blob([SRC], { type: 'text/javascript' })));
-  let wP = null, wJ = null;
+  let wP = null, wJ = null; const rHave = new Set(); // kho nào worker hiện tại đã giữ trạng thái chạy nối tiếp
 
   /* ---------- trạng thái giao diện ---------- */
   let gen = 0, cur = { k: 1, rows: [], rev: '' }, res = null, busy = false, timer = null, lastSig = '', tab = 'ov', rkWin = 600, mySeq = 0, logErr = '';
@@ -256,7 +277,7 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
     if (!res || res.revision !== cur.rev) { nbStatus('Đang tính lại dữ liệu mới – thử lại khi thẻ tổng quan đã có kết quả.'); return; }
     const endTxt = $('#v4end').value.trim(), end_id = endTxt ? Number(endTxt.replace(/[^0-9]/g, '')) : null, id = ++nbGen;
     nbStatus('Đang tính…'); $('#v4nbout').hidden = true;
-    const w = wP || (wP = mkWorker());
+    if (!wP) { wP = mkWorker(); rHave.clear(); } const w = wP;
     const on = e => { const d = e.data; if (d.id !== 'nb' + id) return; w.removeEventListener('message', on);
       if (id !== nbGen) return; // đã hủy hoặc có yêu cầu mới
       if (d.type === 'error') { nbStatus('Lỗi: ' + d.err); return; }
@@ -384,8 +405,9 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
     const start = async () => {
       if (id !== gen) return;
       if (busy && wP) { wP.terminate(); wP = null; } // hủy yêu cầu cũ
-      const cache = await L4.get('cache', 'k' + k), mlc = await mlCacheGet(k); if (id !== gen) return;
-      const w = wP || (wP = mkWorker()); busy = true; const reqId = 'p' + id;
+      if (!wP) { wP = mkWorker(); rHave.clear(); }
+      const cache = await L4.get('cache', 'k' + k), mlc = await mlCacheGet(k), rstate = rHave.has(k) ? null : await L4.get('cache', 'r' + k); if (id !== gen) return;
+      const w = wP; busy = true; const reqId = 'p' + id;
       const on = e => { const d = e.data; if (d.id !== reqId) return;
         if (id !== gen) { if (d.type === 'predict' || d.type === 'error') w.removeEventListener('message', on); return; } // phản hồi đến muộn: bỏ
         if (d.type === 'progress') { say(`Kho ${k} · Đang tính lại… ${d.stage} ${vi(d.done)}/${vi(d.total)}`); return; }
@@ -394,12 +416,13 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
         if (d.type === 'error') { lastSig = ''; say('Chưa tính được V4 · ' + d.err + ' · bấm Tính lại.'); setSum('lỗi – bấm Tính lại'); return; }
         if (d.kho !== cur.k || d.revision !== cur.rev || d.request_id !== reqId || d.target !== target) { say('Kết quả V4 không khớp kho/dữ liệu – đã bỏ, đang tính lại.'); lastSig = ''; update(cur.k, cur.all); return; }
         L4.put('cache', 'k' + k, d.cache); for (const [key, v] of Object.entries(d.mlAdd || {})) L4.put('mlcache', key, v);
-        delete d.cache; delete d.mlAdd; res = d;
+        if (d.rstate) L4.put('cache', 'r' + k, d.rstate); rHave.add(k);
+        delete d.cache; delete d.mlAdd; delete d.rstate; res = d;
         say(`Kho ${k} · Phiên tới #${d.target} · ${d.sel && d.sel.status === 'ok' ? 'đã tính xong' : 'không đủ dữ liệu cho bộ chọn'}${d.ml_missing && d.ml_missing.length ? ' · ' + d.ml_missing.length + ' khối RF/XGB thiếu (một lớp)' : ''}`);
         drawOverview(); if (tab === 'rk') drawRank(); if (tab === 'ex') drawPar();
         journal(k, rows, d).then(() => { if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar(); if (window.drawKC34) window.drawKC34(); if (window.v3SigRefresh) window.v3SigRefresh(); }).catch(() => {}); };
       w.addEventListener('message', on);
-      w.postMessage({ id: reqId, type: 'predict', kho: k, revision: rev, request_id: reqId, rows, cfg: cfgOf(k), code: CODE_VER, cache, mlcache: mlc });
+      w.postMessage({ id: reqId, type: 'predict', kho: k, revision: rev, request_id: reqId, rows, cfg: cfgOf(k), code: CODE_VER, cache, mlcache: mlc, rstate });
     };
     timer = setTimeout(start, 500);
   }
