@@ -1,4 +1,4 @@
-/* V3 · Tự chọn mô hình – chạy ngay trong app (19/12 · w) */
+/* V3 · Tự chọn mô hình – chạy ngay trong app (19/12 · w; 20/12 V4.2: thêm predictBlocksV4, run giữ nguyên) */
 /* V3 · bộ học chạy trong trình duyệt (viết lại từ engine.py của V3 Python).
    Cùng quy tắc: 77 biến (chỉ dùng phiên trước, đặt lại ở chỗ thiếu), khối 200 phiên học dần, chấm 600 phiên cuối,
    chọn mô hình đúng nhiều nhất (hoà thì Brier thấp hơn, rồi thứ tự RF → XGB → Ensemble),
@@ -239,7 +239,36 @@ function V3Factory() {
     return { kho: kho, target: prev + 1, trained: Math.floor(n / STEP) * STEP, window: WINDOW, first: rows[first][0], tai: tai, best: rk.best,
       models: NAMES.map(function (nm, j) { return { name: nm, hits: rk.hits[j], brier: rk.br[j], p: Q[n][j] }; }), forward: fw, oos: Q };
   }
-  return { run: run, features: features, NAMES: NAMES, NF: NF };
+  // V4.2 · lịch học CỐ ĐỊNH, không phụ thuộc độ dài lịch sử: mốc A = start, start+step, … ≤ n.
+  // Khối [A, min(A+step, n+1)) dùng mô hình học trên đúng A dòng đầu (seed 19+A). Khối chỉ có một lớp → đánh dấu thiếu riêng khối đó.
+  // cache {get(k),set(k,v)}: khóa gồm kho, phiên bản đặc trưng, mốc A, dấu kiểm tiền tố học; kiểm tra thêm dấu kiểm dữ liệu đầu vào của các dự báo đã lưu.
+  function predictBlocksV4(kho, rows, cache, onProgress, opt) {
+    opt = opt || {}; var start = opt.start || 400, step = opt.step || STEP, n = rows.length, Q = new Array(n + 1), missing = [];
+    if (n < start) return { Q: Q, from: Infinity, missing: missing, reason: 'cần ≥ ' + start + ' dòng' };
+    var F = features(rows), blocks = []; for (var A = start; A <= n; A += step) blocks.push(A);
+    var models = predictBlocksV4.mem || (predictBlocksV4.mem = new Map());
+    for (var b = 0; b < blocks.length; b++) {
+      var A2 = blocks[b], hi = Math.min(n + 1, A2 + step), trainKey = 'v42|k' + kho + '|f' + NF + '|s' + (19 + A2) + '|A' + A2 + '|' + hashRows(rows, A2);
+      var inHash = hashRows(rows, Math.min(n, hi - 1)), got = cache && cache.get(trainKey), preds = null;
+      if (got && got.inHash === inHash && got.len === hi - A2) preds = got.p;
+      else {
+        var reuse = got && got.p && got.len < hi - A2 && got.inHash === hashRows(rows, A2 + got.len - 1) ? got.p : null;
+        var M = models.get(trainKey);
+        if (!M) { try { M = fit(F, A2, 19 + A2); } catch (e) { M = { err: String(e && e.message || e) }; } models.set(trainKey, M); if (models.size > 80) models.delete(models.keys().next().value); }
+        if (M.err) { missing.push({ A: A2, reason: M.err }); preds = null; }
+        else {
+          var lo = A2 + (reuse ? reuse.length : 0), add = predictRows(M, F, lo, hi).map(function (q) { return q.map(function (x) { return Math.round(x * 1e6) / 1e6; }); });
+          preds = (reuse || []).concat(add);
+          if (cache) cache.set(trainKey, { inHash: inHash, len: hi - A2, p: preds });
+        }
+      }
+      if (preds) for (var t = A2; t < hi; t++) Q[t] = preds[t - A2];
+      if (onProgress) onProgress(b + 1, blocks.length);
+    }
+    var from = Infinity; for (var u = 0; u <= n; u++) if (Q[u]) { from = u; break; }
+    return { Q: Q, from: from, missing: missing, start: start, step: step };
+  }
+  return { run: run, features: features, predictBlocksV4: predictBlocksV4, NAMES: NAMES, NF: NF };
 }
 
 'use strict';

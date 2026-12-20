@@ -3,7 +3,7 @@
    Không có dữ liệu tương lai đi vào: mã phiên chỉ dùng để kiểm tra liền mạch, không làm đặc trưng. */
 function V4Factory(V3Factory) {
   'use strict';
-  var VERSION = 'v4.0.0';
+  var VERSION = 'v4.2.0';
   var IDS = ['TX', 'SUM', 'DELTA', 'SHAPE', 'DICE', 'KNN', 'DTW', 'RF', 'XGB', 'ENS'];
   var SEARCH_IDS = ['TX', 'SUM', 'DELTA', 'SHAPE', 'DICE', 'KNN', 'DTW'];
   var NAMES = { TX: 'Chuỗi Tài/Xỉu', SUM: 'Tổng điểm', DELTA: 'Biến thiên', SHAPE: 'Hình dạng', DICE: 'Ba viên', KNN: 'Láng giềng gần',
@@ -11,7 +11,7 @@ function V4Factory(V3Factory) {
   var W = { shape: 0.25, delta: 0.20, dice: 0.20, tx: 0.15, peak: 0.10, vol: 0.10 };
   var DEFAULT_CFG = {
     config_id: 'v4-default', init_rows: 400, min_rows_selector: 1000, window: 600, min_coverage: 0.9, min_n: 10,
-    retrain_step: 200, Ls: [3, 5, 7, 10, 12, 15, 20, 21, 30, 50, 100], Ks: [10, 20, 50, 100, 200],
+    retrain_step: 200, ml_start: 400, ml_schedule: 'fixed', select_rule: 'v42', tie_eps: 1e-12, Ls: [3, 5, 7, 10, 12, 15, 20, 21, 30, 50, 100], Ks: [10, 20, 50, 100, 200],
     methods: { TX: { L: 5 }, SUM: { L: 5, K: 50 }, DELTA: { L: 5, K: 50 }, SHAPE: { L: 5, K: 50 }, DICE: { L: 5, K: 50 },
       KNN: { L: 5, K: 50 }, DTW: { L: 5, K: 50 }, RF: {}, XGB: {}, ENS: {} },
     disabled: [] };
@@ -240,14 +240,22 @@ function V4Factory(V3Factory) {
   /* ================= 4. Mô hình học máy (dùng bộ V3, khớp lại mỗi 200 dòng) ================= */
   var V3E = V3Factory ? V3Factory() : null;
   // Trả Q[t] = [pRF, pXGB, pEnsembleV3] cho t ≥ mốc khởi đầu; mỗi khối [A, A+200) học trên đúng A dòng đầu.
-  function mlPredictions(st, kho, cache, onProgress) {
-    if (!V3E || st.n < 1000) return { Q: [], from: Infinity, reason: st.n < 1000 ? 'cần ≥ 1.000 dòng' : 'thiếu bộ V3' };
-    var r, from = Infinity;
-    try { r = V3E.run(kho, st.rows.map(function (x) { return x.slice(); }), cache, onProgress); }
-    catch (e) { return { Q: [], from: Infinity, reason: 'RF/XGB không sẵn sàng: ' + (e && e.message || e) }; }
-    // làm tròn 6 chữ số như bộ nhớ đệm của V3 trong app, để app (dùng chung cache V3) và trình chạy Node trùng từng số
-    for (var t = 0; t < r.oos.length; t++) if (r.oos[t]) { if (from === Infinity) from = t; r.oos[t] = r.oos[t].map(function (x) { return Math.round(x * 1e6) / 1e6; }); }
-    return { Q: r.oos, from: from, v3: r };
+  // V4.2: lịch học cố định (mốc ml_start, bước retrain_step) qua V3Factory.predictBlocksV4 – kết quả tại t không đổi khi nối thêm dữ liệu.
+  // ml_schedule = 'v40' tái hiện lịch cũ của V4.0 (V3 run, mốc phụ thuộc n) chỉ để chạy đối chứng A0.
+  function mlPredictions(st, kho, cache, onProgress, opts) {
+    opts = opts || {}; var sched = opts.ml_schedule || 'fixed';
+    if (!V3E) return { Q: [], from: Infinity, reason: 'thiếu bộ V3' };
+    if (sched === 'v40') {
+      if (st.n < 1000) return { Q: [], from: Infinity, reason: 'cần ≥ 1.000 dòng' };
+      var r, from = Infinity;
+      try { r = V3E.run(kho, st.rows.map(function (x) { return x.slice(); }), cache, onProgress); }
+      catch (e) { return { Q: [], from: Infinity, reason: 'RF/XGB không sẵn sàng: ' + (e && e.message || e) }; }
+      for (var t = 0; t < r.oos.length; t++) if (r.oos[t]) { if (from === Infinity) from = t; r.oos[t] = r.oos[t].map(function (x) { return Math.round(x * 1e6) / 1e6; }); }
+      return { Q: r.oos, from: from, v3: r, schedule: 'v40' };
+    }
+    var R = V3E.predictBlocksV4(kho, st.rows.map(function (x) { return x.slice(); }), cache, onProgress, { start: opts.ml_start || 400, step: opts.retrain_step || 200 });
+    R.schedule = 'fixed'; if (R.from === Infinity && !R.reason) R.reason = 'RF/XGB không sẵn sàng' + (R.missing.length ? ': ' + R.missing[0].reason : '');
+    return R;
   }
 
   /* ================= 5. Dự báo đủ 10 phương pháp tại t ================= */
@@ -273,32 +281,55 @@ function V4Factory(V3Factory) {
     out.v3 = q ? q.slice() : null;
     return out;
   }
-  function sideOf(p) { return p == null ? null : p > 0.5 ? 1 : p < 0.5 ? 0 : -1; } // -1 = hòa
+  // Một hàm phân loại duy nhất: missing (null), invalid (NaN, vô hạn, ngoài [0,1]), tie (0,5 ± 1e-12), tai, xiu.
+  function classifyP(p, eps) {
+    if (p === null || p === undefined) return { kind: 'missing', prob: false, side: null };
+    if (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 1) return { kind: 'invalid', prob: false, side: null };
+    var e = eps == null ? 1e-12 : eps;
+    if (Math.abs(p - 0.5) <= e) return { kind: 'tie', prob: true, side: -1 };
+    return p > 0.5 ? { kind: 'tai', prob: true, side: 1 } : { kind: 'xiu', prob: true, side: 0 };
+  }
+  function sideOf(p) { return classifyP(p).side; } // 1 Tài, 0 Xỉu, -1 hòa, null thiếu/không hợp lệ
+  // Chấm một cửa sổ: items [{p, y}] (y ∈ {0,1}). Dùng chung cho bộ chọn, chỉ số, bảng UI và tệp xuất.
+  function scoreWindow(items) {
+    var N = 0, nProb = 0, nDec = 0, hits = 0, brReal = 0, brRank = 0, ll = 0;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i]; if (it.y !== 0 && it.y !== 1) continue; N++;
+      var c = classifyP(it.p);
+      if (!c.prob) { brRank += 0.25; continue; }
+      nProb++; var e2 = (it.p - it.y) * (it.p - it.y); brReal += e2; brRank += e2;
+      var pc = Math.min(1 - 1e-6, Math.max(1e-6, it.p)); ll += -(it.y * Math.log(pc) + (1 - it.y) * Math.log(1 - pc));
+      if (c.side === 0 || c.side === 1) { nDec++; if (c.side === it.y) hits++; }
+    }
+    return { N: N, nProb: nProb, nDecided: nDec, hits: hits, prob_coverage: N ? nProb / N : null, decision_coverage: N ? nDec / N : null,
+      accuracy: nDec ? hits / nDec : null, hits_over_all: N ? hits / N : null, brier_real: nProb ? brReal / nProb : null, brier_rank: N ? brRank / N : null, logloss: nProb ? ll / nProb : null };
+  }
 
   /* ================= 6. Bộ tự chọn ================= */
   // hist: danh sách mục tiêu hợp lệ đã có kết quả, mỗi mục {preds:{id:p|null}, y}. Chỉ dùng 600 mục gần nhất trước t.
-  function select(hist, now, cfg, current, rowsKnown) {
-    var Wn = cfg.window, res = { status: 'insufficient', selected: null, table: [] };
+  // ids: danh sách ứng viên (mặc định cả 10). cfg.select_rule: 'v42' (độ phủ theo QUYẾT ĐỊNH, loại hòa tại t) hoặc 'v40' (quy tắc cũ, chỉ để đối chứng A0/A1).
+  function select(hist, now, cfg, current, rowsKnown, ids) {
+    var Wn = cfg.window, res = { status: 'insufficient', selected: null, table: [], rule: cfg.select_rule || 'v42' }, cand = ids || IDS;
     if (rowsKnown < cfg.min_rows_selector || hist.length < Wn) { res.reason = 'cần ≥ ' + cfg.min_rows_selector + ' dòng và ' + Wn + ' mục tiêu đã chấm (có ' + hist.length + ')'; return res; }
-    var lo = hist.length - Wn, best = null;
-    for (var ii = 0; ii < IDS.length; ii++) {
-      var id = IDS[ii], hits = 0, cov = 0, br = 0, pred = 0;
-      for (var i = lo; i < hist.length; i++) {
-        var h = hist[i], p = h.preds[id];
-        if (p == null) { br += 0.25; continue; }
-        cov++; br += (p - h.y) * (p - h.y);
-        var s = sideOf(p); if (s >= 0) { pred++; if (s === h.y) hits++; }
-      }
-      var row = { id: id, hits: hits, cover: cov / Wn, decided: pred, brier: br / Wn, eligible: cov / Wn >= cfg.min_coverage, available: now[id] != null };
+    var lo = hist.length - Wn, best = null, old = res.rule === 'v40';
+    for (var ii = 0; ii < cand.length; ii++) {
+      var id = cand[ii], items = new Array(Wn);
+      for (var i = lo; i < hist.length; i++) items[i - lo] = { p: hist[i].preds[id], y: hist[i].y };
+      var w = scoreWindow(items), cNow = classifyP(now[id]);
+      var row = { id: id, hits: w.hits, decided: w.nDecided, nprob: w.nProb, prob_cover: w.prob_coverage, decision_cover: w.decision_coverage,
+        cover: old ? w.prob_coverage : w.decision_coverage, brier: w.brier_rank, brier_real: w.brier_real, accuracy: w.accuracy };
+      row.eligible = (old ? w.prob_coverage : w.decision_coverage) >= cfg.min_coverage;
+      row.available = old ? now[id] != null : (cNow.kind === 'tai' || cNow.kind === 'xiu');
+      row.why = !row.eligible ? (old ? 'độ phủ xác suất ' : 'độ phủ quyết định ') + Math.round(100 * row.cover) + '% < ' + Math.round(cfg.min_coverage * 100) + '%' : !row.available ? (cNow.kind === 'tie' ? 'hòa 0,5 tại phiên này' : 'không có dự báo tại phiên này') : '';
       res.table.push(row);
       if (!row.eligible || !row.available) continue;
-      if (!best || hits > best.hits || (hits === best.hits && (row.brier < best.brier - 1e-12 ||
+      if (!best || row.hits > best.hits || (row.hits === best.hits && (row.brier < best.brier - 1e-12 ||
           (Math.abs(row.brier - best.brier) <= 1e-12 && id === current && best.id !== current)))) best = row;
     }
-    if (!best) { res.reason = 'không có phương pháp đủ độ phủ ≥ ' + Math.round(cfg.min_coverage * 100) + '% và có dự báo cho phiên này'; return res; }
+    if (!best) { res.reason = 'không có phương pháp đủ độ phủ ≥ ' + Math.round(cfg.min_coverage * 100) + '% và có quyết định cho phiên này'; return res; }
     res.status = 'ok'; res.selected = best.id; res.p = now[best.id];
     var ties = res.table.filter(function (r) { return r.eligible && r.available && r.hits === best.hits; });
-    res.reason = best.id + ' đúng ' + best.hits + '/' + Wn + ' (Brier ' + best.brier.toFixed(4) + ')' + (ties.length > 1 ? ', hòa số đúng với ' + (ties.length - 1) + ' phương pháp, phá hòa bằng Brier' + (ties.some(function (r) { return Math.abs(r.brier - best.brier) <= 1e-12 && r.id !== best.id; }) ? ' rồi giữ mô hình hiện tại/thứ tự ID' : '') : '');
+    res.reason = best.id + ' đúng ' + best.hits + '/' + Wn + ' (Brier xếp hạng ' + best.brier.toFixed(4) + ')' + (ties.length > 1 ? ', hòa số đúng với ' + (ties.length - 1) + ' phương pháp, phá hòa bằng Brier' + (ties.some(function (r) { return Math.abs(r.brier - best.brier) <= 1e-12 && r.id !== best.id; }) ? ' rồi giữ mô hình hiện tại/thứ tự ID' : '') : '');
     return res;
   }
   // V3 gốc: chọn RF/XGB/Ensemble-V3 theo 600 dòng gần nhất (quy tắc V3: ≥ 0,5 là Tài, hòa Brier, thứ tự RF→XGB→Ens).
@@ -342,12 +373,80 @@ function V4Factory(V3Factory) {
     return { stopped: null, hist: hist, current: current };
   }
 
+  /* ================= 7b. Chiến lược chạy song song (V4.2) ================= */
+  // B1 RF · B2 XGB · B3 chọn {RF,XGB} · B4 TB(RF,XGB) · B5 chọn {RF,XGB}+7 tìm mẫu · B6 B3+KNN · B7 B3+KNN+DTW · B8 B3+ENS · B9 B3 hạn chế đổi
+  // A1: bộ chọn 10 phương pháp, lịch học cố định, quy tắc độ phủ cũ (v40) · A2: như A1 nhưng quy tắc v42 (mặc định V4.2)
+  // C1–C7: ghép điểm Tài a (B3) và b (B7) trước khi biết nhãn. Không đầu ra ghép nào quay lại làm đầu vào B3/B7.
+  var STRATS = { A1: { ids: IDS, rule: 'v40' }, A2: { ids: IDS }, B3: { ids: ['RF', 'XGB'] }, B5: { ids: ['RF', 'XGB', 'TX', 'SUM', 'DELTA', 'SHAPE', 'DICE', 'KNN', 'DTW'] },
+    B6: { ids: ['RF', 'XGB', 'KNN'] }, B7: { ids: ['RF', 'XGB', 'KNN', 'DTW'] }, B8: { ids: ['RF', 'XGB', 'ENS'] } };
+  var COMBOS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7'];
+  function makeRunner(cfg, opt) {
+    opt = opt || {}; var W6 = opt.c6_window || 100, B9_EVERY = opt.b9_every || 50, B9_MARGIN = opt.b9_margin || 6, C5_PEN = opt.c5_penalty || 6;
+    var hist = [], cur = {}, pair = [], dis = [], disTotal = 0, b9 = { cur: null, pend: null, lastCheck: -1, switches: 0 }, sw = {}, eps = cfg.tie_eps || 1e-12;
+    function valid(p) { var c = classifyP(p, eps); return c.prob; }
+    function decide(now, t) {
+      var out = {};
+      out.B1 = { p: now.RF, id: 'RF' }; out.B2 = { p: now.XGB, id: 'XGB' };
+      out.B4 = { p: valid(now.RF) && valid(now.XGB) ? (now.RF + now.XGB) / 2 : null, id: 'RF+XGB' };
+      for (var k in STRATS) {
+        var c = Object.assign({}, cfg, STRATS[k].rule ? { select_rule: STRATS[k].rule } : {}), r = select(hist, now, c, cur[k] || null, t, STRATS[k].ids);
+        out[k] = r.status === 'ok' ? { p: r.p, id: r.selected, table: k === 'B3' ? r.table : undefined } : { p: null, id: null, reason: r.reason };
+      }
+      // B9: khởi tạo theo B3; xét đổi mỗi 50 mục tiêu hợp lệ, chỉ đổi khi đối thủ hơn ≥ 6 lượt và Brier không cao hơn ở 2 mốc liên tiếp; hiện tại không hợp lệ → thay ngay
+      var b3 = out.B3;
+      if (b3.id) {
+        var tb = b3.table, row = function (id) { return tb.filter(function (x) { return x.id === id; })[0]; };
+        if (!b9.cur) b9.cur = b3.id;
+        var cr = row(b9.cur);
+        if (!cr || !cr.eligible || !cr.available) { if (b9.cur !== b3.id) b9.switches++; b9.cur = b3.id; b9.pend = null; b9.fallback = true; }
+        else if (hist.length % B9_EVERY === 0 && hist.length !== b9.lastCheck) {
+          b9.lastCheck = hist.length; var ch = null;
+          tb.forEach(function (x) { if (x.id !== b9.cur && x.eligible && x.available && (!ch || x.hits > ch.hits || (x.hits === ch.hits && x.brier < ch.brier))) ch = x; });
+          if (ch && ch.hits >= cr.hits + B9_MARGIN && ch.brier <= cr.brier + 1e-12) {
+            b9.pend = b9.pend && b9.pend.id === ch.id ? { id: ch.id, n: b9.pend.n + 1 } : { id: ch.id, n: 1 };
+            if (b9.pend.n >= 2) { b9.cur = ch.id; b9.pend = null; b9.switches++; }
+          } else b9.pend = null;
+        }
+        out.B9 = { p: now[b9.cur], id: b9.cur };
+      } else out.B9 = { p: null, id: null };
+      // C: ghép a = B3, b = B7
+      var a = out.B3.p, b = out.B7.p, ca = classifyP(a, eps), cb = classifyP(b, eps);
+      if (!ca.prob || !cb.prob) { COMBOS.forEach(function (k) { out[k] = { p: null, reason: 'thiếu điểm B3 hoặc B7' }; }); return out; }
+      var agree = ca.side === cb.side && ca.side >= 0, mix = function (w) { return w * a + (1 - w) * b; };
+      out.C1 = { p: mix(0.5), w: 0.5 }; out.C2 = { p: mix(0.75), w: 0.75 }; out.C3 = { p: mix(0.25), w: 0.25 };
+      var P = pair.slice(-600);
+      if (P.length >= 600) { var ha = 0, hb = 0; P.forEach(function (x) { if (classifyP(x.a, eps).side === x.y) ha++; if (classifyP(x.b, eps).side === x.y) hb++; }); var w4 = hb > ha ? 0 : 1; out.C4 = { p: mix(w4), w: w4, ha: ha, hb: hb }; }
+      else out.C4 = { p: mix(0.5), w: 0.5, warmup: true };
+      if (P.length >= 600) { var num = 0, den = C5_PEN; P.forEach(function (x) { var d = x.a - x.b, m = (x.a + x.b) / 2; num += d * (x.y - m); den += d * d; }); var w5 = Math.min(1, Math.max(0, 0.5 + num / den)); out.C5 = { p: mix(w5), w: w5 }; }
+      else out.C5 = { p: mix(0.5), w: 0.5, warmup: true };
+      var D = dis.slice(-W6);
+      if (D.length >= W6) { var da = 0, db = 0; D.forEach(function (x) { if (x.sa === x.y) da++; if (x.sb === x.y) db++; }); var w6 = db > da ? 0 : 1; out.C6 = { p: mix(w6), w: w6, da: da, db: db, n_dis: disTotal }; }
+      else out.C6 = { p: mix(0.5), w: 0.5, warmup: true, n_dis: disTotal };
+      out.C7 = agree ? { p: mix(0.5), w: 0.5 } : { p: null, skip: true, reason: 'B3 và B7 khác phía (hoặc có bên hòa) – bỏ qua' };
+      out._agree = agree; out._ndis = disTotal;
+      return out;
+    }
+    // gọi sau khi biết nhãn thật của đúng mã đích (chỉ mục tiêu hợp lệ)
+    function learn(now, out, y) {
+      hist.push({ preds: now, y: y });
+      for (var k in STRATS) if (out[k] && out[k].id) { if (cur[k] && cur[k] !== out[k].id) sw[k] = (sw[k] || 0) + 1; cur[k] = out[k].id; }
+      var a = out.B3 && out.B3.p, b = out.B7 && out.B7.p, ca = classifyP(a, eps), cb = classifyP(b, eps);
+      if (ca.prob && cb.prob) {
+        pair.push({ a: a, b: b, y: y }); if (pair.length > 600) pair.shift();
+        if ((ca.side === 0 || ca.side === 1) && (cb.side === 0 || cb.side === 1) && ca.side !== cb.side) { dis.push({ sa: ca.side, sb: cb.side, y: y }); disTotal++; if (dis.length > W6) dis.shift(); }
+      }
+    }
+    return { decide: decide, learn: learn, state: function () { return { n_hist: hist.length, switches: Object.assign({ B9: b9.switches }, sw), n_dis: disTotal }; },
+      snapshot: function () { return JSON.parse(JSON.stringify({ hist: hist, cur: cur, pair: pair, dis: dis, disTotal: disTotal, b9: b9, sw: sw })); },
+      restore: function (S) { hist = S.hist; cur = S.cur; pair = S.pair; dis = S.dis; disTotal = S.disTotal; b9 = S.b9; sw = S.sw; } };
+  }
+
   /* ================= 8. Chỉ số ================= */
   function metrics(items) { // items: {p (có thể null), side (1/0/null), y}
     var N = items.length, dec = 0, hit = 0, br = 0, nb = 0, ll = 0, tp = 0, tpN = 0, tn = 0, tnN = 0, streak = 0, maxStreak = 0;
     var bins = [[0, .45], [.45, .49], [.49, .51], [.51, .55], [.55, 1.01]].map(function (b) { return { lo: b[0], hi: b[1], n: 0, sp: 0, sy: 0 }; });
     items.forEach(function (it) {
-      if (it.p != null) { br += (it.p - it.y) * (it.p - it.y); nb++; var pc = Math.min(1 - 1e-6, Math.max(1e-6, it.p)); ll += -(it.y * Math.log(pc) + (1 - it.y) * Math.log(1 - pc));
+      if (classifyP(it.p).prob) { br += (it.p - it.y) * (it.p - it.y); nb++; var pc = Math.min(1 - 1e-6, Math.max(1e-6, it.p)); ll += -(it.y * Math.log(pc) + (1 - it.y) * Math.log(1 - pc));
         for (var b = 0; b < bins.length; b++) if (it.p >= bins[b].lo && it.p < bins[b].hi) { bins[b].n++; bins[b].sp += it.p; bins[b].sy += it.y; break; } }
       if (it.side === 0 || it.side === 1) {
         dec++; var ok = it.side === it.y; if (ok) hit++;
@@ -355,7 +454,8 @@ function V4Factory(V3Factory) {
         if (ok) streak = 0; else { streak++; if (streak > maxStreak) maxStreak = streak; }
       }
     });
-    return { targets: N, decided: dec, hits: hit, accuracy: dec ? hit / dec : null, coverage: N ? dec / N : null, hits_over_all: N ? hit / N : null,
+    var sw = scoreWindow(items.filter(function (it) { return it.p !== undefined; }));
+    return { targets: N, decided: dec, hits: hit, accuracy: dec ? hit / dec : null, coverage: N ? dec / N : null, decision_coverage: N ? dec / N : null, prob_coverage: N ? nb / N : null, hits_over_all: N ? hit / N : null, brier_rank: sw.N === N ? sw.brier_rank : null,
       balanced: tpN && tnN ? (tp / tpN + tn / tnN) / 2 : null, brier: nb ? br / nb : null, n_prob: nb, logloss: nb ? ll / nb : null, longest_miss: maxStreak,
       calibration: bins.map(function (b) { return { range: b.lo + '–' + Math.min(1, b.hi), n: b.n, mean_p: b.n ? b.sp / b.n : null, rate_tai: b.n ? b.sy / b.n : null }; }) };
   }
@@ -384,7 +484,7 @@ function V4Factory(V3Factory) {
   return { VERSION: VERSION, IDS: IDS, SEARCH_IDS: SEARCH_IDS, NAMES: NAMES, WEIGHTS: W, DEFAULT_CFG: DEFAULT_CFG,
     parseCSV: parseCSV, validateRows: validateRows, revision: revision, summary: summary, buildState: buildState, targetInfo: targetInfo,
     scan: scan, order: order, filterOverlap: filterOverlap, dtw: dtw, searchMethods: searchMethods, scratch: function () { return scratch; },
-    mlPredictions: mlPredictions, predictTarget: predictTarget, combine: combine, sideOf: sideOf, select: select, v3Select: v3Select, replay: replay,
-    metrics: metrics, blockBootstrap: blockBootstrap, holm: holm, rng: rng };
+    mlPredictions: mlPredictions, predictTarget: predictTarget, combine: combine, classifyP: classifyP, scoreWindow: scoreWindow, sideOf: sideOf, select: select, v3Select: v3Select, replay: replay,
+    makeRunner: makeRunner, STRATS: STRATS, COMBOS: COMBOS, metrics: metrics, blockBootstrap: blockBootstrap, holm: holm, rng: rng };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { V4Factory: V4Factory };

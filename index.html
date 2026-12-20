@@ -524,7 +524,7 @@ body.popon{overflow:hidden}
 <section id="ai4" class="card">
 <h2>V4 · Biểu đồ tương đồng và tự chọn</h2>
 <p id="v4state" role="status"></p>
-<div class="v4tabs" role="tablist"><button type="button" data-tab="ov" aria-selected="true">Tổng quan</button><button type="button" data-tab="nb" aria-selected="false">Tra biểu đồ</button><button type="button" data-tab="rk" aria-selected="false">Xếp hạng</button><button type="button" data-tab="lg" aria-selected="false">Nhật ký</button><button type="button" data-tab="lab" aria-selected="false">Phòng kiểm thử</button></div>
+<div class="v4tabs" role="tablist"><button type="button" data-tab="ov" aria-selected="true">Tổng quan</button><button type="button" data-tab="nb" aria-selected="false">Tra biểu đồ</button><button type="button" data-tab="rk" aria-selected="false">Xếp hạng</button><button type="button" data-tab="lg" aria-selected="false">Nhật ký</button><button type="button" data-tab="ex" aria-selected="false">Thử nghiệm</button><button type="button" data-tab="lab" aria-selected="false">Phòng kiểm thử</button></div>
 <div class="v4pane" data-pane="ov"><div id="v4ov"></div><div class="v4ctl"><button type="button" id="v4retry">Tính lại</button></div></div>
 <div class="v4pane" data-pane="nb" hidden>
 <div class="v4ctl"><label>L <select id="v4L"></select></label><label>K <select id="v4K"></select></label><label>Kiểu <select id="v4M"></select></label><label>Kết thúc tại mã <input type="text" id="v4end" inputmode="numeric" placeholder="mới nhất"></label><button type="button" id="v4nbgo">Tìm</button><button type="button" id="v4nbx">Hủy</button></div>
@@ -533,6 +533,7 @@ body.popon{overflow:hidden}
 </div>
 <div class="v4pane" data-pane="rk" hidden><div class="v4ctl"><label>Cửa sổ xem <select id="v4rkw"><option>50</option><option>100</option><option>300</option><option selected>600</option></select></label></div><div id="v4rk"></div></div>
 <div class="v4pane" data-pane="lg" hidden><div id="v4lg"></div><div class="v4ctl"><button type="button" id="v4lgx">Xuất nhật ký CSV</button></div></div>
+<div class="v4pane" data-pane="ex" hidden><label class="v4ctl"><input type="checkbox" id="v4par"> Ghi dự báo song song B3, B7, C1, C6 trước mỗi phiên (thử nghiệm, tắt không mất nhật ký)</label><div id="v4ex"></div></div>
 <div class="v4pane" data-pane="lab" hidden>
 <div class="v4ctl"><label>Kho <select id="v4labkho"><option value="1">Kho 1</option><option value="2">Kho 2</option></select></label><label>Dữ liệu <select id="v4labsrc"><option value="app">Dữ liệu kho trong app</option><option value="file">Tệp CSV</option></select></label><input type="file" id="v4labfile" accept=".csv,text/csv" hidden></div>
 <div class="v4ctl"><button type="button" id="v4run">Chạy</button><button type="button" id="v4pause">Tạm dừng</button><button type="button" id="v4resume">Tiếp tục</button><button type="button" id="v4cancel">Hủy</button></div>
@@ -541,8 +542,8 @@ body.popon{overflow:hidden}
 </div>
 <details><summary>Cách V4 hoạt động</summary>
 <p>V4 tìm các đoạn lịch sử giống đoạn vừa ra (7 cách so: chuỗi Tài/Xỉu, tổng, biến thiên, hình dạng, ba viên, láng giềng gần phối hợp, DTW), cùng Random Forest, XGBoost và tổ hợp. Trước mỗi phiên, bộ tự chọn lấy phương pháp đúng nhiều nhất trong 600 mục tiêu gần nhất (hòa thì Brier, rồi giữ mô hình hiện tại). Mọi dự báo chỉ dùng các phiên đã có trước phiên cần đoán; mẫu lịch sử và kết quả theo sau phải liền mã và đứng trước đoạn đang so.</p>
-<p>Cấu hình L/K của từng cách đã chọn trên 80% đầu dữ liệu và khóa trước khi chấm 20% cuối. Kết quả kiểm thử đó chưa cho thấy bộ tự chọn hơn mốc đơn giản (phía đa số 600 phiên), nên thẻ chính ghi <b>Không đủ tín hiệu</b>. Điểm gần 95/100 chỉ nói hai đoạn giống nhau, không phải 95% khả năng đúng.</p>
-<p>V4 chạy ngay trong app (máy tính và điện thoại), tính nền nên không đơ. Lần đầu mỗi kho cần chờ V3 học xong rồi tìm mẫu cho toàn lịch sử (máy tính khoảng 0,5–1 phút, điện thoại lâu hơn); sau đó chỉ tính phần thay đổi. Kết quả và nhật ký V4 lưu trong trình duyệt (IndexedDB).</p></details>
+<p>Cấu hình L/K của từng cách đã chọn trên 80% đầu dữ liệu và khóa trước khi chấm 20% cuối. RF/XGB học lại theo lịch cố định (mốc 400, mỗi 200 dòng), nên kết quả quá khứ không đổi khi thêm phiên mới. Bộ chọn chỉ xét phương pháp có chọn phía ở ít nhất 90% trong 600 mục tiêu (hòa 0,5 không tính là chọn phía). Kiểm thử hồi cứu chưa cho thấy bộ tự chọn hơn mốc đơn giản (phía đa số 600 phiên), nên thẻ chính ghi <b>Không đủ tín hiệu</b>. Điểm gần 95/100 chỉ nói hai đoạn giống nhau, không phải 95% khả năng đúng.</p>
+<p>V4 chạy ngay trong app (máy tính và điện thoại), tính nền nên không đơ. Lần đầu mỗi kho cần học RF/XGB và tìm mẫu cho toàn lịch sử (máy tính khoảng 1 phút, điện thoại lâu hơn); sau đó chỉ tính phần thay đổi. Thẻ Thử nghiệm chạy song song B3, B7, C1, C6 để kiểm chứng trên phiên mới – không thay bộ chọn mặc định. Kết quả và nhật ký lưu trong trình duyệt (IndexedDB).</p></details>
 </section>
 <section class="card fold dcc"><details data-k="docau"><summary><h2>Dò cầu hay đúng (kiểm lại ở phần sau)</h2></summary>
 <div id="dcres" aria-live="polite"></div>
@@ -554,6 +555,7 @@ body.popon{overflow:hidden}
 <script src="v3.js"></script>
 <script src="v4core.js"></script>
 <script src="v4-config.js"></script>
+<script src="v4log.js"></script>
 <script src="v4.js"></script>
 
 
@@ -633,7 +635,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">20/12 · V4 (biểu đồ tương đồng, 10 phương pháp, tự chọn, phòng kiểm thử; giữ nguyên V3, Dò cầu, Chấm 12 phiên)</div>
+<div class="setlab">Phiên bản</div><div class="ver">20/12 · V4.2 (sửa lịch học, độ phủ quyết định, nhật ký đính chính; chạy song song B3/B7/C1/C6 thử nghiệm; giữ nguyên V3, Dò cầu, Chấm 12 phiên)</div>
 </div>
 </details></section>
 </div></main>

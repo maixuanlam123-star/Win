@@ -1,36 +1,21 @@
-/* Xúc Xắc V4 · giao diện trong app (20/12 · V4). Lõi tính toán: v4core.js (dùng chung với trình chạy tuần tự Node).
-   Tính trong Web Worker: một worker cho dự báo/tìm mẫu, một worker riêng cho Phòng kiểm thử.
-   Bộ nhớ đệm và nhật ký V4 lưu trong IndexedDB (khóa V3 trong localStorage giữ nguyên, không đụng tới). */
+/* Xúc Xắc V4.2 · giao diện trong app (20/12 · V4.2). Lõi: v4core.js (dùng chung với trình chạy Node). Nhật ký: v4log.js (IndexedDB v2, chỉ ghi thêm).
+   Sửa so với V4.0: (1) RF/XGB học theo lịch cố định 400/200, cache riêng, không chờ V3; (2) độ phủ tính theo QUYẾT ĐỊNH, một hàm chấm chung;
+   (3) đính chính là chuỗi sự kiện, không mất khi kết quả đổi qua lại; (4) bằng chứng lấy từ evidence.json, xét hai cận khoảng.
+   Thêm: chạy song song B3, B7, C1, C6 (thử nghiệm, có công tắc), không thay mặc định A2. */
 'use strict';
 window.v4Update = (() => {
   const LOCK = window.V4_LOCKED, root = document.getElementById('ai4');
-  if (!LOCK || !root || typeof V4Factory !== 'function' || typeof V3Factory !== 'function') return null;
-  const C0 = V4Factory(null), IDS = C0.IDS, NAMES = C0.NAMES, CODE_VER = C0.VERSION + '+' + LOCK.config_id;
+  if (!LOCK || !root || typeof V4Factory !== 'function' || typeof V3Factory !== 'function' || !window.V4Log) return null;
+  const C0 = V4Factory(null), IDS = C0.IDS, NAMES = C0.NAMES, CODE_VER = C0.VERSION + '+' + LOCK.config_id, L4 = window.V4Log;
+  const PAR = ['A2', 'B3', 'B7', 'C1', 'C6'], PNAME = { A2: 'A2 · bộ chọn mặc định', B3: 'B3 · chọn RF/XGB', B7: 'B7 · RF/XGB/KNN/DTW', C1: 'C1 · 50% B3 + 50% B7', C6: 'C6 · theo 100 bất đồng' };
   const $ = s => root.querySelector(s), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const pct = (a, b) => b ? (100 * a / b).toFixed(1).replace('.', ',') + '%' : '–', f4 = x => x == null ? '–' : x.toFixed(4).replace('.', ',');
+  const pc1 = x => x == null ? '–' : (100 * x).toFixed(1).replace('.', ',') + '%', pct = (a, b) => b ? pc1(a / b) : '–', f4 = x => x == null ? '–' : x.toFixed(4).replace('.', ',');
   const vi = n => Number(n).toLocaleString('vi-VN'), sideTxt = s => s === 1 ? 'Tài' : s === 0 ? 'Xỉu' : s === -1 ? 'Hòa' : '–';
-  const cfgOf = k => Object.assign({}, C0.DEFAULT_CFG, { config_id: LOCK.config_id, methods: LOCK.kho[k], disabled: [] });
+  const cfgOf = k => Object.assign({}, C0.DEFAULT_CFG, LOCK.params || {}, { config_id: LOCK.config_id, methods: LOCK.kho[k], disabled: [] });
   const COL = (typeof CV !== 'undefined' && CV.length === 3) ? CV : ['#9b3fd1', '#d9343a', '#1e9e57']; // tím, đỏ, xanh
+  const parOn = () => { try { return localStorage.getItem('xucxac.v42.parallel') !== '0'; } catch (e) { return true; } };
 
-  /* ---------- IndexedDB: cache + nhật ký (chỉ ghi thêm) ---------- */
-  let dbp = null;
-  function db() {
-    if (dbp) return dbp;
-    dbp = new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error('Trình duyệt không có IndexedDB'));
-      const r = indexedDB.open('xucxac-v4', 1);
-      r.onupgradeneeded = () => { const d = r.result; for (const s of ['cache', 'fc', 'sc', 'cr', 'meta']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); };
-      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-    return dbp;
-  }
-  async function idb(store, mode, fn) { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction(store, mode), s = tx.objectStore(store); let out; Promise.resolve(fn(s)).then(v => out = v);
-    tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); }
-  const req2p = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = e => { e.preventDefault(); rej(r.error); }; });
-  const idbGet = (store, key) => idb(store, 'readonly', s => req2p(s.get(key))).catch(() => null);
-  const idbPut = (store, key, v) => idb(store, 'readwrite', s => req2p(s.put(v, key))).catch(() => null);
-  const idbAdd = (store, key, v) => idb(store, 'readwrite', s => req2p(s.add(v, key)).then(() => true, () => false)).catch(() => false); // khóa trùng → false
-  const idbAll = store => idb(store, 'readonly', s => Promise.all([req2p(s.getAllKeys()), req2p(s.getAll())]).then(([k, v]) => k.map((x, i) => [x, v[i]]))).catch(() => []);
-
-  /* ---------- Web Worker dựng từ chính mã lõi (chạy cả GitHub, claude.ai, file trực tiếp) ---------- */
+  /* ---------- Web Worker dựng từ chính mã lõi ---------- */
   function workerMain(C) {
     var mem = {}, jobs = {};
     function compactSM(sm) { var o = {}; for (var k in sm) { var x = sm[k]; o[k] = { s: x.status, p: x.p, n: x.n, a: x.a, L: x.L, K: x.K, r: x.reason }; } return o; }
@@ -48,19 +33,31 @@ window.v4Update = (() => {
         if (done % 200 === 0) postMessage({ id: d.id, type: 'progress', stage: 'Tìm mẫu', done: done, total: todo });
         if (done % 1500 === 0) postMessage({ id: d.id, type: 'checkpoint', cache: { code: d.code, rows: rows, sm: sm } });
       }
-      var mlCache = new Map(Object.entries(d.v3cache || {}));
-      var ml = C.mlPredictions(st, d.kho, { get: function (k) { return mlCache.get(k); }, set: function (k, v) { mlCache.set(k, v); } }, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); });
-      var states = {}, win = [], last = null, nDec = 0;
+      // RF/XGB: lịch cố định (mốc 400, bước 200); cache riêng V4.2, độc lập cache V3
+      var mc = new Map(Object.entries(d.mlcache || {})), mlAdd = {};
+      var ml = C.mlPredictions(st, d.kho, { get: function (k) { return mc.get(k); }, set: function (k, v) { mc.set(k, v); mlAdd[k] = v; } }, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); }, cfg);
+      var states = {}, win = [], last = null, lastOut = null, runner = C.makeRunner(cfg);
       C.replay(st, d.kho, cfg, ml, { predictFn: function (t) { return C.combine(st, t, cfg, ml, t < cfg.init_rows ? null : expandSM(sm[t])); },
-        onRow: function (r) { states[r.state] = (states[r.state] || 0) + 1; last = r;
-          if (r.actual != null && r.t >= cfg.init_rows) { var p = {}; for (var i = 0; i < C.IDS.length; i++) p[C.IDS[i]] = r.models[C.IDS[i]].p;
-            win.push({ t: r.t, target: r.target, y: r.actual, p: p, sel: r.sel && r.sel.status === 'ok' ? [r.sel.selected, r.sel.p] : null, maj: r.base.MAJ600, v3: r.v3 ? r.v3.p : null }); if (win.length > 1000) win.shift(); } } });
+        onRow: function (r) {
+          states[r.state] = (states[r.state] || 0) + 1; last = r;
+          if (r.t < cfg.init_rows) return;
+          var now = {}; for (var i = 0; i < C.IDS.length; i++) now[C.IDS[i]] = r.models[C.IDS[i]].p;
+          var o = runner.decide(now, r.t); lastOut = o;
+          if (r.actual != null) {
+            win.push({ t: r.t, target: r.target, y: r.actual, p: now, sel: r.sel && r.sel.status === 'ok' ? [r.sel.selected, r.sel.p] : null, maj: r.base.MAJ600, v3: r.v3 ? r.v3.p : null,
+              s: { B3: o.B3.p, B7: o.B7.p, C1: o.C1.p, C6: o.C6.p }, agree: o._agree });
+            if (win.length > 1000) win.shift();
+            runner.learn(now, o, r.actual);
+          }
+        } });
       var latest = C.predictTarget(st, n, cfg, ml, true);
       mem[d.kho] = { revision: d.revision, rows: rows, st: st };
       var models = {}; for (var k in latest.models) { var x = latest.models[k]; models[k] = { status: x.status, p: x.p, n: x.n, a: x.a, raw: x.raw, L: x.L, K: x.K, reason: x.reason, before: x.before, after: x.after, trained_rows: x.trained_rows }; }
+      var strat = null;
+      if (lastOut) { strat = { agree: lastOut._agree, n_dis: lastOut._ndis, switches: runner.state().switches }; ['B3', 'B7', 'C1', 'C6'].forEach(function (k) { var v = lastOut[k]; strat[k] = { p: v.p, id: v.id || null, w: v.w == null ? null : v.w, warmup: !!v.warmup, reason: v.reason || null }; }); }
       postMessage({ id: d.id, type: 'predict', kho: d.kho, revision: d.revision, request_id: d.request_id, target: latest.target, last_id: rows[n - 1][0],
-        status: last.state, sel: last.sel, models: models, v3: last.v3, base: last.base, states: states, win: win, ml_reason: ml.reason || null, ml_from: ml.from,
-        reused: reused, computed: todo, seconds: (Date.now() - t0) / 1000, cache: { code: d.code, rows: rows, sm: sm }, v3add: null });
+        status: last.state, sel: last.sel, models: models, v3: last.v3, base: last.base, states: states, win: win, strat: strat, ml_reason: ml.reason || null, ml_from: ml.from, ml_missing: ml.missing || [],
+        reused: reused, computed: todo, seconds: (Date.now() - t0) / 1000, cache: { code: d.code, rows: rows, sm: sm }, mlAdd: mlAdd });
     }
     function neighbors(d) {
       var M = mem[d.kho]; if (!M || M.revision !== d.revision) throw new Error('Dữ liệu đã đổi, đang tính lại – thử lại sau giây lát.');
@@ -72,20 +69,24 @@ window.v4Update = (() => {
       if (r.samples) r.samples.forEach(function (s) { s.rows = []; for (var u = s.j; u <= s.j + L; u++) s.rows.push(rowAt(u)); });
       postMessage({ id: d.id, type: 'neighbors', kho: d.kho, revision: d.revision, end_id: st.rows[end - 1][0], target: st.rows[end - 1][0] + 1, L: L, K: d.K, method: d.method, res: r, query: q });
     }
-    // Phòng kiểm thử: chạy tuần tự theo từng khối, tạm dừng/tiếp tục/hủy giữ điểm lưu
+    // Phòng kiểm thử: chạy tuần tự theo khối, tạm dừng/tiếp tục/hủy giữ điểm lưu
     function backtest(d) {
       var rows = d.rows, cfg = d.cfg, st = C.buildState(rows), n = rows.length, dev = Math.floor(n * 0.8);
       postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB', done: 0, total: 1 });
-      var ml = C.mlPredictions(st, d.kho, null, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); });
-      jobs[d.id] = { st: st, ml: ml, cfg: cfg, kho: d.kho, n: n, dev: dev, t: 1, hist: [], current: null, recs: [], paused: false, cancelled: false, t0: Date.now(), errors: 0 };
+      var ml = C.mlPredictions(st, d.kho, null, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); }, cfg);
+      jobs[d.id] = { st: st, ml: ml, cfg: cfg, kho: d.kho, n: n, dev: dev, t: 1, hist: [], current: null, recs: [], paused: false, cancelled: false, t0: Date.now(), runner: C.makeRunner(cfg) };
       step(d.id);
     }
     function step(id) {
       var J = jobs[id]; if (!J || J.paused || J.cancelled) return;
       var to = Math.min(J.n, J.t + 99);
       var r = C.replay(J.st, J.kho, J.cfg, J.ml, { from: J.t, to: to, hist: J.hist, current: J.current, onRow: function (rec) {
-        J.recs.push({ t: rec.t, target: rec.target, last: rec.last_observed, y: rec.actual, state: rec.state, split: rec.t < J.dev ? 'dev' : 'eval', sel: rec.sel && rec.sel.status === 'ok' ? [rec.sel.selected, rec.sel.p, rec.sel.reason] : null,
-          m: C.IDS.map(function (k) { var x = rec.models[k]; return [x.status, x.p, x.n, x.a, x.L, x.K]; }), maj: rec.base.MAJ600, v3: rec.v3 ? [rec.v3.side, rec.v3.p] : null }); } });
+        var now = {}; C.IDS.forEach(function (k) { now[k] = rec.models[k].p; });
+        var pre = J.runner.state().n_hist, o = rec.t >= J.cfg.init_rows ? J.runner.decide(now, rec.t) : null, info = C.targetInfo(J.st, rec.t);
+        J.recs.push({ t: rec.t, target: rec.target, last: rec.last_observed, y: rec.actual, state: rec.state, split: rec.t < J.dev ? 'dev' : 'eval', common: info.valid && rec.t >= J.cfg.min_rows_selector && pre >= J.cfg.window ? 1 : 0,
+          sel: rec.sel && rec.sel.status === 'ok' ? [rec.sel.selected, rec.sel.p, rec.sel.reason] : null, m: C.IDS.map(function (k) { var x = rec.models[k]; return [x.status, x.p, x.n, x.a, x.L, x.K]; }),
+          maj: rec.base.MAJ600, v3: rec.v3 ? [rec.v3.side, rec.v3.p] : null, s: o ? { B3: o.B3.p, B7: o.B7.p, C1: o.C1.p, C6: o.C6.p } : null });
+        if (o && info.valid) J.runner.learn(now, o, info.actual); } });
       J.hist = r.hist; J.current = r.current; J.t = to + 1;
       postMessage({ id: id, type: 'progress', stage: 'Chạy tuần tự', done: to, total: J.n, scored: J.hist.length, secs: (Date.now() - J.t0) / 1000 });
       if (J.t > J.n) { finish(id); return; }
@@ -94,20 +95,21 @@ window.v4Update = (() => {
     function finish(id) {
       var J = jobs[id], R = J.recs, out = { states: {}, splits: {} };
       R.forEach(function (r) { out.states[r.state] = (out.states[r.state] || 0) + 1; });
-      ['dev', 'eval'].forEach(function (sp) {
-        var rs = R.filter(function (r) { return r.y != null && r.split === sp && r.t >= J.cfg.init_rows; }), M = {};
-        var it = function (f) { return rs.map(function (r) { var p = f(r), s = C.sideOf(p); return { p: p, side: s >= 0 ? s : null, y: r.y }; }); };
-        M.SELECTOR = C.metrics(it(function (r) { return r.sel ? r.sel[1] : null; }));
-        C.IDS.forEach(function (k, i) { M[k] = C.metrics(it(function (r) { return r.m[i][1]; })); });
-        M.BASE_MAJ600 = C.metrics(rs.map(function (r) { return { p: null, side: r.maj, y: r.y }; }));
-        M.BASE_V3 = C.metrics(rs.map(function (r) { return { p: r.v3 ? r.v3[1] : null, side: r.v3 ? r.v3[0] : null, y: r.y }; }));
-        M.BASE_ALWAYS_T = C.metrics(rs.map(function (r) { return { p: null, side: 1, y: r.y }; }));
+      ['dev', 'eval', 'common'].forEach(function (sp) {
+        var rs = R.filter(function (r) { return r.y != null && r.t >= J.cfg.init_rows && (sp === 'common' ? r.common : r.split === sp); }), M = {};
+        var sw = function (f) { return C.scoreWindow(rs.map(function (r) { return { p: f(r), y: r.y }; })); };
+        M.A2 = sw(function (r) { return r.sel ? r.sel[1] : null; });
+        C.IDS.forEach(function (k, i) { M[k] = sw(function (r) { return r.m[i][1]; }); });
+        ['B3', 'B7', 'C1', 'C6'].forEach(function (k) { M[k] = sw(function (r) { return r.s ? r.s[k] : null; }); });
+        var side = function (f) { var h = 0, d = 0; rs.forEach(function (r) { var s = f(r); if (s === 0 || s === 1) { d++; if (s === r.y) h++; } }); return { N: rs.length, nProb: 0, nDecided: d, hits: h, decision_coverage: rs.length ? d / rs.length : null, accuracy: d ? h / d : null, hits_over_all: rs.length ? h / rs.length : null, brier_real: null, brier_rank: null }; };
+        M.MAJ = side(function (r) { return r.maj; }); M.V3 = side(function (r) { return r.v3 ? r.v3[0] : null; });
         var seg = [], s = 0, prev = null; rs.forEach(function (r) { if (prev != null && r.target !== prev + 1) s++; prev = r.target; seg.push(s); });
-        var dd = rs.map(function (r) { var ps = r.sel ? C.sideOf(r.sel[1]) : null; return (ps === r.y ? 1 : 0) - (r.maj === r.y ? 1 : 0); });
+        var hitOf = function (p, y) { var c = C.classifyP(p); return c.side === y ? 1 : 0; };
+        var dd = rs.map(function (r) { return hitOf(r.sel ? r.sel[1] : null, r.y) - (r.maj === r.y ? 1 : 0); });
         M.boot = rs.length ? { b20: C.blockBootstrap(dd, seg, 20, 2000, 20261220), b10: C.blockBootstrap(dd, seg, 10, 2000, 20261220), b50: C.blockBootstrap(dd, seg, 50, 2000, 20261220) } : null;
         out.splits[sp] = M;
       });
-      out.seconds = (Date.now() - J.t0) / 1000; out.n = J.n; out.ml_reason = J.ml.reason || null;
+      out.seconds = (Date.now() - J.t0) / 1000; out.n = J.n; out.ml_reason = J.ml.reason || null; out.switches = J.runner.state().switches;
       postMessage({ id: id, type: 'backtest', summary: out, recs: R }); delete jobs[id];
     }
     onmessage = function (e) {
@@ -124,85 +126,114 @@ window.v4Update = (() => {
   }
   const SRC = 'var V3F=(' + V3Factory.toString() + ');var V4F=(' + V4Factory.toString() + ');(' + workerMain.toString() + ')(V4F(V3F));';
   const mkWorker = () => new Worker(URL.createObjectURL(new Blob([SRC], { type: 'text/javascript' })));
-  let wP = null, wJ = null; // dự báo nhanh / kiểm thử
+  let wP = null, wJ = null;
 
   /* ---------- trạng thái giao diện ---------- */
-  let gen = 0, cur = { k: 1, rows: [], rev: '' }, res = null, busy = false, timer = null, lastSig = '', tab = 'ov', rkWin = 600;
+  let gen = 0, cur = { k: 1, rows: [], rev: '' }, res = null, busy = false, timer = null, lastSig = '', tab = 'ov', rkWin = 600, mySeq = 0, logErr = '';
   const setSum = h => { const el = document.getElementById('tsum-v4'); if (el) el.innerHTML = h; };
-  const stateEl = $('#v4state');
-  function say(t) { stateEl.textContent = t; }
-  // tab
-  root.querySelectorAll('.v4tabs button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; root.querySelectorAll('.v4tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); root.querySelectorAll('.v4pane').forEach(p => p.hidden = p.dataset.pane !== tab); if (tab === 'lg') drawLog(); if (tab === 'rk') drawRank(); }));
+  const stateEl = $('#v4state'); function say(t) { stateEl.textContent = t; }
+  L4.onBlocked(() => { logErr = 'Nhật ký V4 đang chờ nâng cấp: hãy đóng các tab app cũ rồi tải lại.'; drawLogBanner(); });
+  L4.onVersionChange(() => { logErr = 'Một tab khác đang nâng cấp nhật ký V4 – tải lại trang để dùng bản mới.'; drawLogBanner(); });
+  function drawLogBanner() { const el = $('#v4lgerr'); if (el) { el.textContent = logErr; el.hidden = !logErr; } }
+  root.querySelectorAll('.v4tabs button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; root.querySelectorAll('.v4tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); root.querySelectorAll('.v4pane').forEach(p => p.hidden = p.dataset.pane !== tab); if (tab === 'lg') drawLog(); if (tab === 'rk') drawRank(); if (tab === 'ex') drawPar(); }));
+
+  /* ---------- bằng chứng: lấy từ evidence (sinh sau khi chạy), xét hai cận ---------- */
+  function evidenceText(k) {
+    const E = LOCK.evidence && LOCK.evidence[k]; if (!E) return { head: 'Chưa xác nhận lợi thế', note: 'Kho này chưa có kết quả kiểm thử đã khóa.' };
+    const where = E.lo_pp > 0 ? 'cận dưới > 0' : E.hi_pp < 0 ? 'cận trên < 0' : 'khoảng chứa 0', ok = E.lo_pp > 0 && E.holm_p < 0.05;
+    const same = res && res.revision === E.revision;
+    return { head: ok ? 'Có tín hiệu hồi cứu – chờ kiểm chứng trên phiên mới' : 'Chưa xác nhận lợi thế',
+      note: `Bằng chứng lịch sử ${E.date} (${E.kind}), dữ liệu ${vi(E.rows)} dòng, phiên bản ${E.revision}${same ? '' : ' – khác dữ liệu hiện tại, chỉ là mốc cũ'}: A2 đúng ${E.a2[0]}/${E.a2[1]}, đa số 600 đúng ${E.maj[0]}/${E.maj[1]} trên 20% cuối; chênh ${E.diff_pp.toFixed(2).replace('.', ',')} điểm %, khoảng 95% [${E.lo_pp.toFixed(2).replace('.', ',')}; ${E.hi_pp.toFixed(2).replace('.', ',')}] (${where}), p Holm ${E.holm_p.toFixed(3).replace('.', ',')}.` };
+  }
+  const winScore = (W, f) => C0.scoreWindow(W.map(w => ({ p: f(w), y: w.y })));
 
   /* ---------- A. Thẻ tổng quan ---------- */
   function drawOverview() {
-    const el = $('#v4ov'), k = cur.k, ev = LOCK.evidence[k];
+    const el = $('#v4ov'), k = cur.k;
     if (!res) { el.innerHTML = ''; return; }
     const sel = res.sel, m = sel && sel.status === 'ok' ? res.models[sel.selected] : null, side = m ? C0.sideOf(sel.p) : null;
-    const T = res.selTable || [], row = sel && sel.table ? sel.table.find(r => r.id === sel.selected) : null;
-    const W = res.win.slice(-600), majHits = W.filter(w => w.maj === w.y).length;
-    const evTxt = ev ? `Kiểm thử hồi cứu đã khóa (20% cuối, ${vi(ev.rows)} dòng): bộ tự chọn đúng ${ev.sel[0]}/${ev.sel[1]}, mốc đa số 600 đúng ${ev.maj[0]}/${ev.maj[1]}; chênh ${(100 * ev.diff).toFixed(1).replace('.', ',')} điểm %, khoảng 95% [${(100 * ev.lo).toFixed(1).replace('.', ',')}; ${(100 * ev.hi).toFixed(1).replace('.', ',')}] chứa 0.` : 'Kho này chưa có kiểm thử đã khóa.';
-    el.innerHTML = `<div class="v4head"><strong>${ev && ev.confirmed ? 'Có tín hiệu (đã kiểm chứng)' : 'Không đủ tín hiệu'}</strong><span>${ev && ev.confirmed ? '' : 'Chưa xác nhận lợi thế'}</span></div>
+    const row = sel && sel.table ? sel.table.find(r => r.id === sel.selected) : null, W = res.win.slice(-600), majHits = W.filter(w => w.maj === w.y).length, E = evidenceText(k);
+    el.innerHTML = `<div class="v4head"><strong>${esc(E.head === 'Chưa xác nhận lợi thế' ? 'Không đủ tín hiệu' : E.head)}</strong><span>${esc(E.head)}</span></div>
 <dl class="v4kv"><dt>Kho</dt><dd>Kho ${k}</dd><dt>Mã đích</dt><dd>#${res.target}</dd><dt>Mã mới nhất</dt><dd>#${res.last_id}</dd><dt>Phiên bản dữ liệu</dt><dd><code>${esc(res.revision)}</code></dd>
 <dt>Trạng thái tính</dt><dd>${esc(sel && sel.status === 'ok' ? 'đã tính xong, có lựa chọn' : 'không đủ dữ liệu cho bộ chọn')} · ${res.seconds.toFixed(1).replace('.', ',')} giây (dùng lại ${vi(res.reused)}, tính mới ${vi(res.computed)} mục tiêu)</dd>
-<dt>Phương pháp dẫn đầu</dt><dd>${m ? esc(NAMES[sel.selected]) + ' (' + sel.selected + ')' : '–'}</dd>
-<dt>Số đúng / độ phủ 600 lượt</dt><dd>${row ? row.hits + '/600 · phủ ' + pct(row.cover * 600, 600) : '–'}</dd>
+<dt>Phương pháp dẫn đầu (A2)</dt><dd>${m ? esc(NAMES[sel.selected]) + ' (' + sel.selected + ')' : '–'}</dd>
+<dt>Số đúng / 600 lượt</dt><dd>${row ? `${row.hits}/600 · đã chọn phía ${row.decided} · phủ quyết định ${pc1(row.decision_cover)}` : '–'}</dd>
 <dt>Mốc đa số 600 (cùng 600 lượt)</dt><dd>${W.length === 600 ? majHits + '/600' : '–'}</dd>
 <dt>Lý do chọn</dt><dd>${esc(sel ? sel.reason : '–')}</dd><dt>Cấu hình</dt><dd><code>${esc(LOCK.config_id)}</code></dd></dl>
 <details class="v4sim"><summary>Xem kết quả mô phỏng (không phải khuyến nghị)</summary>
-<p>${m ? `Điểm ước tính Tài ${f4(sel.p)} · Xỉu ${f4(1 - sel.p)} → nghiêng <b>${sideTxt(side)}</b>${side === -1 ? ' (đúng 0,5: ghi hòa, không chọn phía)' : ''}.` : esc(sel ? sel.reason : 'Chưa có lựa chọn')}</p>
-<p>${esc(evTxt)}</p><p>Điểm ước tính là phép làm trơn (a+1)/(n+2), chưa chứng minh là xác suất đúng. Không suy ra lợi nhuận từ tỷ lệ đúng.</p></details>`;
-    setSum(cur.rows.length < 1000 ? 'cần ≥ 1.000 phiên' : (ev && ev.confirmed ? esc(sel.selected) : 'Không đủ tín hiệu'));
+<p>${m ? `Điểm ước tính Tài ${f4(sel.p)} · Xỉu ${f4(1 - sel.p)} → nghiêng <b>${sideTxt(side)}</b>.` : esc(sel ? sel.reason : 'Chưa có lựa chọn')}</p>
+<p>${esc(E.note)}</p><p>Độ phủ xác suất ${row ? pc1(row.prob_cover) : '–'} (lượt có điểm, kể cả hòa) khác độ phủ quyết định (lượt có chọn phía). Điểm (a+1)/(n+2) là phép làm trơn, chưa chứng minh là xác suất đúng. Không suy ra lợi nhuận từ tỷ lệ đúng.</p></details>`;
+    setSum(cur.rows.length < 1000 ? 'cần ≥ 1.000 phiên' : (E.head === 'Chưa xác nhận lợi thế' ? 'Không đủ tín hiệu' : 'Chờ kiểm chứng'));
   }
-  const stTxt = s => ({ predicted: 'đã có lựa chọn', tie: 'hòa (0,5) – không chọn phía', insufficient: 'không đủ dữ liệu', pending: 'chờ kết quả', missing_target: 'thiếu mã đích', init: 'đang khởi tạo' }[s] || s);
 
-  /* ---------- C. Bảng xếp hạng ---------- */
+  /* ---------- C. Bảng xếp hạng (một hàm chấm chung) ---------- */
   function drawRank() {
     const el = $('#v4rk'); if (!res) { el.innerHTML = '<p>Chưa có kết quả.</p>'; return; }
-    const W = res.win.slice(-rkWin), N = W.length, maj = W.filter(w => w.maj === w.y).length;
-    const line = (name, cfgTxt, f, st, extra) => { let h = 0, c = 0, br = 0; W.forEach(w => { const p = f(w); if (p == null) { br += .25; return; } c++; br += (p - w.y) ** 2; const s = C0.sideOf(p); if (s === w.y) h++; });
-      return `<tr><td>${esc(name)}</td><td>${esc(cfgTxt)}</td><td>${h}/${N}</td><td>${pct(c, N)}</td><td>${N ? f4(br / N) : '–'}</td><td>${h - maj > 0 ? '+' : ''}${h - maj}</td><td>${esc(extra || '')}</td><td>${esc(st)}</td></tr>`; };
-    let rowsH = IDS.map(id => { const m = res.models[id], c = LOCK.kho[cur.k][id] || {}; return line(NAMES[id] + ' (' + id + ')', c.L ? 'L=' + c.L + (c.K ? ', K=' + c.K : '') : id === 'ENS' ? 'TB RF, XGB, KNN' : 'cấu hình V3', w => w.p[id], m.status === 'ok' ? 'sẵn sàng' : (m.reason || m.status), m.trained_rows ? 'học đến dòng ' + vi(m.trained_rows) : (c.L ? 'chỉ mục cập nhật mỗi phiên' : '')); }).join('');
-    rowsH += line('V3 gốc (RF/XGB/Ensemble)', 'quy tắc V3', w => w.v3 == null ? null : w.v3 === 0.5 ? 0.5000001 : w.v3, 'đối chứng riêng', 'chọn theo 600 dòng');
-    rowsH += line('Bộ tự chọn V4', 'mục 8', w => w.sel ? w.sel[1] : null, 'kết quả chính', '');
-    el.innerHTML = `<p class="v4note">${N} mục tiêu gần nhất đã có kết quả. Mốc đa số 600 đúng ${maj}/${N}. Đổi cửa sổ xem không làm đổi bộ chọn (bộ chọn luôn dùng 600).</p>
-<div class="v4tw"><table class="v4t"><thead><tr><th>Phương pháp</th><th>Cấu hình</th><th>Đúng/lượt</th><th>Độ phủ</th><th>Brier</th><th>± mốc</th><th>Lần học</th><th>Trạng thái</th></tr></thead><tbody>${rowsH}</tbody></table></div>`;
+    const W = res.win.slice(-rkWin), N = W.length, maj = W.filter(w => w.maj === w.y).length, T = new Map((res.sel && res.sel.table || []).map(r => [r.id, r]));
+    const line = (name, cfgTxt, f, st, extra) => { const s = winScore(W, f);
+      return `<tr><td>${esc(name)}</td><td>${esc(cfgTxt)}</td><td>${s.hits}/${s.N}</td><td>${s.nDecided}</td><td title="Độ phủ xác suất ${pc1(s.prob_coverage)}">${pc1(s.decision_coverage)}</td><td>${f4(s.brier_real)}</td><td>${s.hits - maj > 0 ? '+' : ''}${s.hits - maj}</td><td>${esc(extra || '')}</td><td>${esc(st)}</td></tr>`; };
+    let rowsH = IDS.map(id => { const m = res.models[id], c = LOCK.kho[cur.k][id] || {}, t = T.get(id);
+      return line(NAMES[id] + ' (' + id + ')', c.L ? 'L=' + c.L + (c.K ? ', K=' + c.K : '') : id === 'ENS' ? 'TB RF, XGB, KNN' : 'cấu hình V3, lịch 400/200', w => w.p[id], t && t.why ? 'bị loại: ' + t.why : m.status === 'ok' ? 'sẵn sàng' : (m.reason || m.status), m.trained_rows ? 'học đến dòng ' + vi(m.trained_rows) : (c.L ? 'chỉ mục cập nhật mỗi phiên' : '')); }).join('');
+    rowsH += line('V3 gốc (RF/XGB/Ensemble)', 'quy tắc V3', w => w.v3, 'đối chứng riêng', '0,5 tính là Tài');
+    rowsH += line('Bộ tự chọn A2 (mặc định)', 'mục 8 + sửa độ phủ', w => w.sel ? w.sel[1] : null, 'kết quả chính', '');
+    el.innerHTML = `<p class="v4note">${N} mục tiêu gần nhất đã có kết quả. Mốc đa số 600 đúng ${maj}/${N}. "Đã chọn" là số lượt có chọn phía; "Phủ" là độ phủ quyết định (rê chuột/ấn giữ để xem độ phủ xác suất). Brier chỉ tính lượt có điểm. Đổi cửa sổ xem không làm đổi bộ chọn (luôn dùng 600).</p>
+<div class="v4tw"><table class="v4t"><thead><tr><th>Phương pháp</th><th>Cấu hình</th><th>Đúng/lượt</th><th>Đã chọn</th><th>Phủ</th><th>Brier</th><th>± mốc</th><th>Lần học</th><th>Trạng thái</th></tr></thead><tbody>${rowsH}</tbody></table></div>`;
   }
   $('#v4rkw').addEventListener('change', e => { rkWin = +e.target.value; drawRank(); });
 
-  /* ---------- D. Nhật ký (live) ---------- */
+  /* ---------- F. Thử nghiệm chạy song song (B3, B7, C1, C6) ---------- */
+  $('#v4par').checked = parOn();
+  $('#v4par').addEventListener('change', e => { try { localStorage.setItem('xucxac.v42.parallel', e.target.checked ? '1' : '0'); } catch (_) {} drawPar(); });
+  async function drawPar() {
+    const el = $('#v4ex'); if (!res || !res.strat) { el.innerHTML = '<p class="v4note">Chưa có kết quả (cần ≥ 1.000 phiên và 600 mục tiêu đã chấm).</p>'; return; }
+    const S = res.strat, W = res.win.slice(-600), on = parOn();
+    const H = await L4.history(cur.k), live = {}; PAR.forEach(k => live[k] = { n: 0, h: 0, first: 0 });
+    H.forEach(({ f, head }) => { if (!live[f.strategy] || !head || head.label == null) return; const s = C0.sideOf(f.p_tai); if (s !== 0 && s !== 1) return; live[f.strategy].n++; if (s === head.first) live[f.strategy].first++; if (s === head.label) live[f.strategy].h++; });
+    const r = (k, p, extra) => { const s = winScore(W, w => k === 'A2' ? (w.sel ? w.sel[1] : null) : w.s[k]), L = live[k];
+      return `<tr><td>${esc(PNAME[k])}</td><td>${p == null ? '–' : f4(p)}</td><td>${sideTxt(C0.sideOf(p))}</td><td>${s.hits}/${s.N}</td><td>${pc1(s.decision_coverage)}</td><td>${f4(s.brier_real)}</td><td>${L.n ? L.first + '/' + L.n : 'chưa có'}</td><td>${esc(extra || '')}</td></tr>`; };
+    const dis = W.filter(w => w.agree === false).length;
+    el.innerHTML = `<p class="v4head2">Chờ kiểm chứng · chưa thay mặc định. ${on ? 'Đang ghi dự báo của 4 luồng thử nghiệm trước mỗi phiên.' : 'Đã tắt ghi thử nghiệm (nhật ký cũ vẫn giữ).'}</p>
+<div class="v4tw"><table class="v4t"><thead><tr><th>Luồng</th><th>Điểm Tài</th><th>Nghiêng</th><th>Hồi cứu 600</th><th>Phủ</th><th>Brier</th><th>Trực tiếp (chấm lần đầu)</th><th>Ghi chú</th></tr></thead><tbody>
+${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định')}${r('B3', S.B3.p, S.B3.id || S.B3.reason)}${r('B7', S.B7.p, S.B7.id || S.B7.reason)}${r('C1', S.C1.p, 'w = 0,5')}${r('C6', S.C6.p, S.C6.warmup ? `đang dùng C1 (mới có ${S.n_dis} bất đồng, cần 100)` : `w = ${S.C6.w}`)}</tbody></table></div>
+<p class="v4note">B3 và B7 ${S.agree ? 'cùng phía' : 'khác phía'} ở phiên tới. Trong 600 mục tiêu gần nhất có ${dis} lượt bất đồng; tổng số bất đồng đã biết ${vi(S.n_dis)}. Kiểm thử hồi cứu (đã xem 20% cuối) không cho thấy luồng nào hơn rõ rệt; chỉ đề xuất đổi mặc định khi có cải thiện ổn định trên phiên mới so với cả hai đối chứng, kiểm soát độ phủ và Brier.</p>`;
+  }
+
+  /* ---------- D. Nhật ký (live, chỉ ghi thêm) ---------- */
   async function journal(k, rows, r) {
-    const key = k + '|' + r.target + '|' + CODE_VER, sel = r.sel && r.sel.status === 'ok' ? r.sel : null;
-    if (r.status !== 'pending' && r.status !== 'predicted' && r.status !== 'tie' && r.status !== 'insufficient') return;
-    const ev = { run_id: 'live', mode: 'live', kho: k, target: r.target, created_at_utc: new Date().toISOString(), last_observed_id: r.last_id, data_revision: r.revision, config_id: LOCK.config_id,
-      model_id: sel ? sel.selected : null, model_version: CODE_VER, L: sel && LOCK.kho[k][sel.selected] ? LOCK.kho[k][sel.selected].L || null : null, K: sel && LOCK.kho[k][sel.selected] ? LOCK.kho[k][sel.selected].K || null : null,
-      n_used: sel && r.models[sel.selected] ? r.models[sel.selected].n || null : null, p_tai: sel ? sel.p : null, predicted_side: sel ? sideTxt(C0.sideOf(sel.p)) : '–', selected: sel ? sel.selected : null,
-      reason: sel ? sel.reason : (r.sel && r.sel.reason), evidence: LOCK.evidence[k] && LOCK.evidence[k].confirmed ? 'confirmed' : 'chua_xac_nhan', probs: Object.fromEntries(IDS.map(id => [id, r.models[id].p])),
-      table: r.sel && r.sel.table ? r.sel.table.map(x => [x.id, x.hits, +x.cover.toFixed(3), +x.brier.toFixed(5)]) : null };
-    // chỉ ghi dự báo cho phiên chưa có kết quả (ghi trước); tab khác đã ghi cùng khóa → bỏ qua
-    if (r.status === 'pending') await idbAdd('fc', key, ev);
-    // chấm: thêm sự kiện kết quả, không ghi đè dự báo; sửa dữ liệu → thêm đính chính
-    const out = new Map(rows.map(x => [x[0], x[1] + x[2] + x[3] >= 11 ? 1 : 0]));
-    for (const [fk, f] of await idbAll('fc')) { if (f.kho !== k || !out.has(f.target)) continue; const y = out.get(f.target), sc = await idbGet('sc', fk);
-      if (!sc) await idbAdd('sc', fk, { actual: y, scored_at_utc: new Date().toISOString() });
-      else if (sc.actual !== y) await idbAdd('cr', fk + '|' + y, { actual_new: y, actual_first: sc.actual, at_utc: new Date().toISOString() }); }
+    try { mySeq = await L4.registerRev(k, r.revision); } catch (e) { logErr = 'Nhật ký chưa lưu: ' + (L4.status().msg || 'lỗi mở cơ sở dữ liệu'); drawLogBanner(); return; }
+    if (r.status === 'pending') {
+      const base = { mode: 'live', kho: k, target: r.target, created_at_utc: new Date().toISOString(), last_observed_id: r.last_id, data_revision: r.revision, config_id: LOCK.config_id, model_version: CODE_VER, src_seq: mySeq };
+      const list = [['A2', r.sel && r.sel.status === 'ok' ? { p: r.sel.p, sub: r.sel.selected, reason: r.sel.reason } : { p: null, sub: null, reason: r.sel && r.sel.reason }]];
+      if (parOn() && r.strat) ['B3', 'B7', 'C1', 'C6'].forEach(s => list.push([s, { p: r.strat[s].p, sub: r.strat[s].id, w: r.strat[s].w, reason: r.strat[s].reason || (r.strat[s].warmup ? 'chưa đủ lịch sử – dùng C1' : null), a: r.strat.B3.p, b: r.strat.B7.p, agree: r.strat.agree, n_dis: r.strat.n_dis }]));
+      for (const [s, v] of list) {
+        const fk = k + '|' + r.target + '|' + s + '|' + CODE_VER, side = C0.sideOf(v.p);
+        const out = await L4.addForecast(fk, Object.assign({}, base, { strategy: s, sub_model: v.sub, p_tai: v.p, predicted_side: sideTxt(side), w: v.w == null ? null : v.w, a: v.a == null ? null : v.a, b: v.b == null ? null : v.b, agree: v.agree, n_dis: v.n_dis, reason: v.reason || null,
+          L: s === 'A2' && v.sub && LOCK.kho[k][v.sub] ? LOCK.kho[k][v.sub].L || null : null, K: s === 'A2' && v.sub && LOCK.kho[k][v.sub] ? LOCK.kho[k][v.sub].K || null : null }));
+        if (out && out.error) { logErr = 'Nhật ký chưa lưu (' + out.error + '): ' + out.msg; drawLogBanner(); return; }
+      }
+    }
+    const map = new Map(rows.map(x => [x[0], { y: x[1] + x[2] + x[3] >= 11 ? 1 : 0, dice: x[1] + '-' + x[2] + '-' + x[3] }]));
+    const sc = await L4.score(k, map, [rows[0][0], rows[rows.length - 1][0]], mySeq, r.revision);
+    if (sc && sc.error) { logErr = 'Chấm nhật ký chưa lưu (' + sc.error + '): ' + sc.msg; drawLogBanner(); } else if (sc && sc.skippedStale === -1) { logErr = 'Tab này đang giữ dữ liệu cũ hơn tab khác – không ghi chấm điểm. Tải lại trang.'; drawLogBanner(); } else { logErr = ''; drawLogBanner(); }
   }
   async function drawLog() {
-    const el = $('#v4lg'), fc = (await idbAll('fc')).filter(([, f]) => f.kho === cur.k), sc = new Map(await idbAll('sc')), cr = await idbAll('cr');
-    let h = 0, n = 0, rowsH = '';
-    fc.sort((a, b) => b[1].target - a[1].target).forEach(([k, f]) => { const s = sc.get(k), side = f.predicted_side, ok = s && (side === 'Tài' || side === 'Xỉu') ? (side === 'Tài' ? 1 : 0) === s.actual : null;
-      if (ok != null) { n++; if (ok) h++; }
-      const nc = cr.filter(([ck]) => ck.startsWith(k + '|')).length;
-      if (rowsH.length < 60000) rowsH += `<tr><td>#${f.target}</td><td>${esc(f.created_at_utc.replace('T', ' ').slice(0, 19))}</td><td>${esc(f.selected || '–')}</td><td>${f.p_tai == null ? '–' : f4(f.p_tai)}</td><td>${esc(side)}</td><td>${s ? sideTxt(s.actual) : 'chờ'}</td><td>${ok == null ? '–' : ok ? 'đúng' : 'sai'}${nc ? ' · ' + nc + ' đính chính' : ''}</td></tr>`; });
-    el.innerHTML = `<p class="v4note">Nhật ký trực tiếp Kho ${cur.k} trên máy này: chỉ ghi dự báo trước khi có kết quả, khóa (kho, mã đích, phiên bản hệ thống) nên mở hai tab không ghi trùng. ${n ? `Đã chấm ${h}/${n} (${pct(h, n)}) trên các lượt có chọn phía.` : 'Chưa có lượt đã chấm.'} Kết quả hồi cứu nằm ở Phòng kiểm thử, không trộn vào đây. Nhật ký V3 vẫn ở bảng V3.</p>
-<div class="v4tw"><table class="v4t"><thead><tr><th>Mã đích</th><th>Ghi lúc (UTC)</th><th>Phương pháp</th><th>Điểm Tài</th><th>Nghiêng</th><th>Thực tế</th><th>Chấm</th></tr></thead><tbody>${rowsH || '<tr><td colspan="7">Chưa có dự báo ghi trước.</td></tr>'}</tbody></table></div>`;
+    const el = $('#v4lg'), H = (await L4.history(cur.k)).filter(x => x.f.strategy === 'A2' || x.f.legacy);
+    let n = 0, h1 = 0, hE = 0, rowsH = '';
+    H.sort((a, b) => b.f.target - a.f.target).forEach(({ f, head, events }) => {
+      const s = C0.sideOf(f.p_tai), dec = s === 0 || s === 1, ok1 = head && dec && head.first != null ? s === head.first : null, okE = head && dec && head.label != null ? s === head.label : null;
+      if (ok1 != null) { n++; if (ok1) h1++; if (okE) hE++; }
+      const nCorr = events.filter(e => e.type === 'correction').length, other = events.filter(e => /withdraw|restore|data_change/.test(e.type)).length;
+      if (rowsH.length < 60000) rowsH += `<tr><td>#${f.target}</td><td>${esc(String(f.created_at_utc || '').replace('T', ' ').slice(0, 19))}</td><td>${esc(f.sub_model || f.selected || '–')}</td><td>${f.p_tai == null ? '–' : f4(f.p_tai)}</td><td>${esc(f.predicted_side)}</td><td>${head ? sideTxt(head.first) : 'chờ'}</td><td>${head ? sideTxt(head.label) : 'chờ'}</td><td>${ok1 == null ? '–' : ok1 ? 'đúng' : 'sai'}${nCorr ? ' · ' + nCorr + ' đính chính' : ''}${other ? ' · ' + other + ' thay đổi khác' : ''}${f.legacy ? ' · từ bản V4.0' : ''}${events.some(e => e.reconcile) ? ' · cần đối soát' : ''}</td></tr>`; });
+    el.innerHTML = `<p class="v4note" id="v4lgerr" ${logErr ? '' : 'hidden'}>${esc(logErr)}</p><p class="v4note">Nhật ký trực tiếp Kho ${cur.k} (bộ chọn A2) trên máy này: chỉ ghi dự báo trước khi có kết quả; khóa (kho, mã đích, chiến lược, phiên bản) nên hai tab không ghi trùng. ${n ? `Chấm theo lần đầu ${h1}/${n} (${pct(h1, n)}); theo nhãn hiệu lực ${hE}/${n}.` : 'Chưa có lượt đã chấm.'} Mỗi lần kết quả đổi là một sự kiện đính chính riêng; dự báo gốc không bị sửa. Luồng thử nghiệm xem ở thẻ Thử nghiệm. Kết quả hồi cứu nằm ở Phòng kiểm thử.</p>
+<div class="v4tw"><table class="v4t"><thead><tr><th>Mã đích</th><th>Ghi lúc (UTC)</th><th>Phương pháp</th><th>Điểm Tài</th><th>Nghiêng</th><th>Chấm lần đầu</th><th>Nhãn hiệu lực</th><th>Ghi chú</th></tr></thead><tbody>${rowsH || '<tr><td colspan="8">Chưa có dự báo ghi trước.</td></tr>'}</tbody></table></div>`;
   }
   $('#v4lgx').addEventListener('click', async () => {
-    const fc = (await idbAll('fc')).filter(([, f]) => f.kho === cur.k), sc = new Map(await idbAll('sc')), cr = await idbAll('cr');
-    const H = ['run_id', 'mode', 'kho', 'target', 'created_at_utc', 'last_observed_id', 'data_revision', 'config_id', 'model_id', 'model_version', 'L', 'K', 'n_used', 'p_tai', 'predicted_side', 'selected', 'reason', 'actual', 'scored_at_utc', 'dinh_chinh'];
-    const lines = [H.join(',')].concat(fc.map(([k, f]) => { const s = sc.get(k), c = cr.filter(([ck]) => ck.startsWith(k + '|')).map(([, v]) => sideTxt(v.actual_new) + '@' + v.at_utc).join(' ');
-      return H.map(h => h === 'actual' ? (s ? sideTxt(s.actual) : '') : h === 'scored_at_utc' ? (s ? s.scored_at_utc : '') : h === 'dinh_chinh' ? c : f[h]).map(csv).join(','); }));
-    download('V4-nhat-ky-kho' + cur.k + '.csv', '\ufeff' + lines.join('\n'), 'text/csv');
+    const H = await L4.history(cur.k), C1s = ['fk', 'strategy', 'sub_model', 'mode', 'kho', 'target', 'created_at_utc', 'last_observed_id', 'data_revision', 'config_id', 'model_version', 'L', 'K', 'p_tai', 'predicted_side', 'w', 'a', 'b', 'agree', 'n_dis', 'reason', 'legacy'];
+    const L = [[...C1s, 'cham_lan_dau', 'nhan_hieu_luc', 'dung_lan_dau', 'dung_hieu_luc', 'so_dinh_chinh', 'lich_su_su_kien'].join(',')];
+    H.forEach(({ f, head, events }) => { const s = C0.sideOf(f.p_tai), d = s === 0 || s === 1;
+      L.push([...C1s.map(c => f[c]), head ? sideTxt(head.first) : '', head ? sideTxt(head.label) : '', head && d && head.first != null ? (s === head.first ? 1 : 0) : '', head && d && head.label != null ? (s === head.label ? 1 : 0) : '', events.filter(e => e.type === 'correction').length,
+        events.map(e => e.seq + ':' + e.type + ':' + sideTxt(e.before) + '>' + sideTxt(e.after) + '@' + e.createdAtUTC).join(' ')].map(csv).join(',')); });
+    download('V4.2-nhat-ky-kho' + cur.k + '.csv', '\ufeff' + L.join('\n'), 'text/csv');
   });
   const csv = v => v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
@@ -274,6 +305,7 @@ window.v4Update = (() => {
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ba viên xúc xắc"><title>Ba viên (tím, đỏ, xanh): nét liền hiện tại, nét đứt mẫu</title>${g}</svg>`;
   }
 
+
   /* ---------- E. Phòng kiểm thử ---------- */
   let job = null, jobSeq = 0, labRows = null, labName = '', lastBT = null;
   $('#v4labsrc').addEventListener('change', e => { $('#v4labfile').hidden = e.target.value !== 'file'; });
@@ -303,71 +335,74 @@ window.v4Update = (() => {
   $('#v4pause').addEventListener('click', () => job && wJ.postMessage({ id: job.id, type: 'pause' }));
   $('#v4resume').addEventListener('click', () => { if (!job) return; job.state = 'running'; labButtons('running'); wJ.postMessage({ id: job.id, type: 'resume' }); });
   $('#v4cancel').addEventListener('click', () => job && wJ.postMessage({ id: job.id, type: 'cancel' }));
+  const LAB_ROWS = [['A2', 'Bộ tự chọn A2 (mặc định)'], ['MAJ', 'Mốc đa số 600'], ['V3', 'V3 gốc'], ['B3', 'B3 · chọn RF/XGB (thử nghiệm)'], ['B7', 'B7 · RF/XGB/KNN/DTW (thử nghiệm)'], ['C1', 'C1 · 50/50 (thử nghiệm)'], ['C6', 'C6 · theo 100 bất đồng (thử nghiệm)'], ...IDS.map(k => [k, NAMES[k]])];
+  const verdict = b => !b ? '' : b.lo > 0 ? 'cận dưới > 0' : b.hi < 0 ? 'cận trên < 0' : 'khoảng chứa 0';
   function drawBT() {
     const { job: J, summary: S } = lastBT, E = S.splits.eval, D = S.splits.dev, b = E.boot && E.boot.b20;
-    const row = (n, m) => `<tr><td>${esc(n)}</td><td>${m.hits}/${m.targets}</td><td>${m.decided}</td><td>${pct(m.hits, m.decided)}</td><td>${pct(m.decided, m.targets)}</td><td>${f4(m.brier)}</td></tr>`;
-    const st = Object.entries(S.states).map(([k, v]) => stTxt(k) + ' ' + vi(v)).join(' · ');
-    const verdict = b && b.lo > 0 ? 'Bộ chọn hơn mốc đa số 600 với khoảng 95% không chứa 0 trên dữ liệu này – vẫn cần theo dõi phiên mới và hiệu chỉnh đa kiểm định.' : 'Chưa xác nhận lợi thế: khoảng chênh lệch chứa 0 hoặc âm.';
+    const row = (n, m) => `<tr><td>${esc(n)}</td><td>${m.hits}/${m.N}</td><td>${m.nDecided}</td><td>${pc1(m.accuracy)}</td><td>${pc1(m.decision_coverage)}</td><td>${f4(m.brier_real)}</td></tr>`;
+    const st = Object.entries(S.states).map(([k, v]) => k + ' ' + vi(v)).join(' · ');
+    const msg = !b ? '' : b.lo > 0 ? 'A2 hơn mốc đa số 600 trên tập này (cận dưới > 0) – vẫn là hồi cứu, cần theo dõi phiên mới và hiệu chỉnh đa kiểm định.' : 'Chưa xác nhận lợi thế (' + verdict(b) + ').';
     $('#v4labres').innerHTML = `<p class="v4note"><b>${esc(J.name)}</b> · ${vi(S.n)} dòng · ${S.seconds.toFixed(0)} giây · ${esc(st)} (tổng ${vi(Object.values(S.states).reduce((a, c) => a + c, 0))} = số dòng)</p>
-<p class="v4head2">${esc(verdict)} ${b ? `Chênh lệch số đúng so với mốc (20% cuối): ${(100 * b.mean).toFixed(2).replace('.', ',')} điểm %, khoảng 95% [${(100 * b.lo).toFixed(2).replace('.', ',')}; ${(100 * b.hi).toFixed(2).replace('.', ',')}] (khối 20; khối 10: [${(100 * E.boot.b10.lo).toFixed(1)}; ${(100 * E.boot.b10.hi).toFixed(1)}], khối 50: [${(100 * E.boot.b50.lo).toFixed(1)}; ${(100 * E.boot.b50.hi).toFixed(1)}]).` : ''}</p>
-<div class="v4tw"><table class="v4t"><thead><tr><th>20% cuối</th><th>Đúng/mục tiêu</th><th>Đã chọn phía</th><th>Accuracy</th><th>Độ phủ</th><th>Brier</th></tr></thead><tbody>${row('Bộ tự chọn V4', E.SELECTOR)}${row('Mốc đa số 600', E.BASE_MAJ600)}${row('Luôn Tài', E.BASE_ALWAYS_T)}${row('V3 gốc', E.BASE_V3)}${IDS.map(k => row(NAMES[k], E[k])).join('')}</tbody></table></div>
-<p class="v4note">80% đầu: bộ chọn ${D.SELECTOR.hits}/${D.SELECTOR.targets}, mốc ${D.BASE_MAJ600.hits}/${D.BASE_MAJ600.targets}. Cấu hình đã khóa từ trước, không chỉnh theo kết quả này.</p>`;
+<p class="v4head2">${esc(msg)} ${b ? `Chênh lệch A2 − đa số 600 (20% cuối): ${(100 * b.mean).toFixed(2).replace('.', ',')} điểm %, khoảng 95% [${(100 * b.lo).toFixed(2).replace('.', ',')}; ${(100 * b.hi).toFixed(2).replace('.', ',')}] (khối 20; khối 10 [${(100 * E.boot.b10.lo).toFixed(1)}; ${(100 * E.boot.b10.hi).toFixed(1)}], khối 50 [${(100 * E.boot.b50.lo).toFixed(1)}; ${(100 * E.boot.b50.hi).toFixed(1)}]).` : ''}</p>
+<div class="v4tw"><table class="v4t"><thead><tr><th>20% cuối</th><th>Đúng/mục tiêu</th><th>Đã chọn phía</th><th>Accuracy</th><th>Phủ quyết định</th><th>Brier</th></tr></thead><tbody>${LAB_ROWS.map(([k, n]) => row(n, E[k])).join('')}</tbody></table></div>
+<p class="v4note">80% đầu: A2 ${D.A2.hits}/${D.A2.N}, mốc ${D.MAJ.hits}/${D.MAJ.N}. Mục tiêu chung (từ t ≥ 1.000 và đủ 600 nhãn): A2 ${S.splits.common.A2.hits}/${S.splits.common.A2.N}, B3 ${S.splits.common.B3.hits}, B7 ${S.splits.common.B7.hits}, C1 ${S.splits.common.C1.hits}, C6 ${S.splits.common.C6.hits}. Cấu hình đã khóa từ trước, không chỉnh theo kết quả này.</p>`;
   }
-  $('#v4btcsv').addEventListener('click', () => { if (!lastBT) return; const { job: J, recs } = lastBT;
-    const H = ['kho', 'split', 't', 'target', 'last_observed_id', 'data_revision', 'config_id', 'model_id', 'L', 'K', 'n_used', 'a_tai', 'p_tai', 'predicted_side', 'selected', 'state', 'actual'];
-    const L = [H.join(',')]; recs.forEach(r => { const com = [J.k, r.split, r.t, r.target, r.last, J.rev, LOCK.config_id], y = r.y == null ? '' : r.y ? 'Tai' : 'Xiu';
+  const SH = ['kho', 'split', 'common', 't', 'target', 'last_observed_id', 'data_revision', 'config_id', 'model_id', 'L', 'K', 'n_used', 'a_tai', 'p_tai', 'predicted_side', 'selected', 'state', 'actual'];
+  $('#v4btcsv').addEventListener('click', () => { if (!lastBT) return; const { job: J, recs } = lastBT, L = [SH.join(',')];
+    recs.forEach(r => { const com = [J.k, r.split, r.common, r.t, r.target, r.last, J.rev, LOCK.config_id], y = r.y == null ? '' : r.y ? 'Tai' : 'Xiu';
       IDS.forEach((id, i) => { const m = r.m[i]; L.push([...com, id, m[4], m[5], m[2], m[3], m[1], sideTxt(C0.sideOf(m[1])), r.sel && r.sel[0] === id ? 1 : 0, m[0], y].map(csv).join(',')); });
-      L.push([...com, 'SELECTOR', '', '', '', '', r.sel ? r.sel[1] : '', sideTxt(r.sel ? C0.sideOf(r.sel[1]) : null), r.sel ? r.sel[0] : '', r.state, y].map(csv).join(','));
+      L.push([...com, 'A2', '', '', '', '', r.sel ? r.sel[1] : '', sideTxt(r.sel ? C0.sideOf(r.sel[1]) : null), r.sel ? r.sel[0] : '', r.state, y].map(csv).join(','));
+      if (r.s) ['B3', 'B7', 'C1', 'C6'].forEach(k => L.push([...com, k, '', '', '', '', r.s[k], sideTxt(C0.sideOf(r.s[k])), '', 'thu_nghiem', y].map(csv).join(',')));
       L.push([...com, 'MOC_DA_SO_600', '', '', '', '', '', sideTxt(r.maj), '', 'ok', y].map(csv).join(',')); });
-    download('V4-kiem-thu-kho' + J.k + '.csv', '\ufeff' + L.join('\n'), 'text/csv'); });
+    download('V4.2-kiem-thu-kho' + J.k + '.csv', '\ufeff' + L.join('\n'), 'text/csv'); });
   $('#v4btxls').addEventListener('click', () => { if (!lastBT) return; const { job: J, summary: S } = lastBT;
     const cell = v => typeof v === 'number' ? `<Cell><Data ss:Type="Number">${v}</Data></Cell>` : `<Cell><Data ss:Type="String">${esc(v == null ? '' : v)}</Data></Cell>`;
     const sheet = (name, rows) => `<Worksheet ss:Name="${esc(name)}"><Table>${rows.map(r => '<Row>' + r.map(cell).join('') + '</Row>').join('')}</Table></Worksheet>`;
-    const mt = sp => [['Phương pháp', 'Đúng', 'Mục tiêu', 'Đã chọn phía', 'Accuracy', 'Độ phủ', 'Brier', 'Log loss', 'Balanced acc', 'Chuỗi sai dài nhất']].concat(Object.entries(S.splits[sp]).filter(([k]) => k !== 'boot').map(([k, m]) => [NAMES[k] || k, m.hits, m.targets, m.decided, m.accuracy ?? '', m.coverage ?? '', m.brier ?? '', m.logloss ?? '', m.balanced ?? '', m.longest_miss]));
+    const mt = sp => [['Chiến lược / phương pháp', 'Đúng', 'Mục tiêu', 'Đã chọn phía', 'Accuracy', 'Độ phủ quyết định', 'Độ phủ xác suất', 'Brier thực', 'Brier xếp hạng']].concat(LAB_ROWS.map(([k, n]) => { const m = S.splits[sp][k]; return [n, m.hits, m.N, m.nDecided, m.accuracy ?? '', m.decision_coverage ?? '', m.nProb != null && m.N ? m.nProb / m.N : '', m.brier_real ?? '', m.brier_rank ?? '']; }));
     const b = S.splits.eval.boot;
-    const xml = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${sheet('Tong hop', [['Dữ liệu', J.name], ['Kho', J.k], ['Số dòng', S.n], ['Phiên bản dữ liệu', J.rev], ['Cấu hình', LOCK.config_id], ['Giây', S.seconds], ...Object.entries(S.states).map(([k, v]) => ['Trạng thái ' + k, v]), ['Chênh lệch bộ chọn − mốc (20% cuối)', b ? b.b20.mean : ''], ['Khoảng 95% thấp', b ? b.b20.lo : ''], ['Khoảng 95% cao', b ? b.b20.hi : '']])}${sheet('20% cuoi', mt('eval'))}${sheet('80% dau', mt('dev'))}</Workbook>`;
-    download('V4-tong-hop-kho' + J.k + '.xls', xml, 'application/vnd.ms-excel'); });
+    const xml = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${sheet('Tong hop', [['Dữ liệu', J.name], ['Kho', J.k], ['Số dòng', S.n], ['Phiên bản dữ liệu', J.rev], ['Cấu hình', LOCK.config_id], ['Giây', S.seconds], ...Object.entries(S.states).map(([k, v]) => ['Trạng thái ' + k, v]), ['Chênh lệch A2 − mốc (20% cuối)', b ? b.b20.mean : ''], ['Khoảng 95% thấp', b ? b.b20.lo : ''], ['Khoảng 95% cao', b ? b.b20.hi : ''], ['Nhận định', verdict(b && b.b20)]])}${sheet('20% cuoi', mt('eval'))}${sheet('80% dau', mt('dev'))}${sheet('Muc tieu chung', mt('common'))}</Workbook>`;
+    download('V4.2-tong-hop-kho' + J.k + '.xls', xml, 'application/vnd.ms-excel'); });
   $('#v4btmd').addEventListener('click', () => { if (!lastBT) return; const { job: J, summary: S } = lastBT, E = S.splits.eval, b = E.boot && E.boot.b20;
-    const md = `# Kết quả Phòng kiểm thử V4\n\n- Dữ liệu: ${J.name}, Kho ${J.k}, ${S.n} dòng, phiên bản ${J.rev}\n- Cấu hình đã khóa: ${LOCK.config_id}\n- Trạng thái: ${Object.entries(S.states).map(([k, v]) => k + ' ' + v).join(', ')}\n\n## Kết luận\n\n${b && b.lo > 0 ? 'Bộ chọn hơn mốc đa số 600 trên tập này, cần theo dõi thêm phiên mới.' : 'Chưa xác nhận lợi thế.'} Chênh lệch số đúng bộ chọn − mốc đa số 600 trên 20% cuối: ${b ? (100 * b.mean).toFixed(2) + ' điểm %, khoảng 95% [' + (100 * b.lo).toFixed(2) + '; ' + (100 * b.hi).toFixed(2) + ']' : '–'}.\n\n| Phương pháp | Đúng/mục tiêu | Đã chọn phía | Brier |\n|---|---:|---:|---:|\n${Object.entries(E).filter(([k]) => k !== 'boot').map(([k, m]) => `| ${NAMES[k] || k} | ${m.hits}/${m.targets} | ${m.decided} | ${m.brier == null ? '–' : m.brier.toFixed(4)} |`).join('\n')}\n\n## Giới hạn\n\nĐây là đánh giá hồi cứu. Không suy ra lợi nhuận từ tỷ lệ đúng. Muốn xác nhận độc lập, theo dõi phiên mới phát sinh sau khi khóa cấu hình.\n\n## Chạy lại\n\nMở app → V4 → Phòng kiểm thử → chọn cùng tệp/kho → Chạy. Hoặc trên máy tính: \`node tools/replay.js <kho>\` rồi \`node tools/report.js\`.\n`;
-    download('V4-kiem-thu-kho' + J.k + '.md', md, 'text/markdown'); });
+    const md = `# Kết quả Phòng kiểm thử V4.2\n\n- Dữ liệu: ${J.name}, Kho ${J.k}, ${S.n} dòng, phiên bản ${J.rev}\n- Cấu hình đã khóa: ${LOCK.config_id}\n- Trạng thái: ${Object.entries(S.states).map(([k, v]) => k + ' ' + v).join(', ')}\n\n## Kết luận\n\n${b && b.lo > 0 ? 'A2 hơn mốc đa số 600 trên tập này (cận dưới > 0); vẫn là hồi cứu, cần theo dõi phiên mới.' : 'Chưa xác nhận lợi thế (' + verdict(b) + ').'} Chênh lệch số đúng A2 − đa số 600 trên 20% cuối: ${b ? (100 * b.mean).toFixed(2) + ' điểm %, khoảng 95% [' + (100 * b.lo).toFixed(2) + '; ' + (100 * b.hi).toFixed(2) + ']' : '–'}.\n\n| Chiến lược / phương pháp | Đúng/mục tiêu | Đã chọn phía | Độ phủ quyết định | Brier thực |\n|---|---:|---:|---:|---:|\n${LAB_ROWS.map(([k, n]) => { const m = E[k]; return `| ${n} | ${m.hits}/${m.N} | ${m.nDecided} | ${m.decision_coverage == null ? '–' : (100 * m.decision_coverage).toFixed(1) + '%'} | ${m.brier_real == null ? '–' : m.brier_real.toFixed(4)} |`; }).join('\n')}\n\n## Giới hạn\n\nĐánh giá hồi cứu. Độ phủ quyết định = lượt có chọn phía / mục tiêu hợp lệ; hòa 0,5 không tính là quyết định. Không suy ra lợi nhuận từ tỷ lệ đúng.\n\n## Chạy lại\n\nMở app → V4 → Phòng kiểm thử → chọn cùng tệp/kho → Chạy. Hoặc: \`npm run replay -- --locked --both\` rồi \`npm run compare -- --both\`.\n`;
+    download('V4.2-kiem-thu-kho' + J.k + '.md', md, 'text/markdown'); });
 
   /* ---------- cập nhật khi dữ liệu đổi ---------- */
-  const v3cache = k => { try { return JSON.parse(localStorage.getItem('xucxac.v3.cache.' + k) || '{}'); } catch (e) { return {}; } };
   $('#v4retry').addEventListener('click', () => { lastSig = ''; if (cur.all) update(cur.k, cur.all); });
+  async function mlCacheGet(k) { const all = await L4.all('mlcache'), o = {}; all.forEach(([key, v]) => { if (key.indexOf('|k' + k + '|') > 0) o[key] = v; }); return o; }
   function update(k, all) {
     const rows = all.map(([p, d]) => [p, d[0], d[1], d[2]]), rev = C0.revision(rows), sig = k + ':' + rev;
     cur.all = all; if (sig === lastSig) return; lastSig = sig;
     const kChanged = k !== cur.k; cur = { k, rows, rev, all };
     const id = ++gen; clearTimeout(timer);
-    if (res && (res.kho !== k || res.revision !== rev)) { res = null; } // xóa kết quả cũ khỏi màn hình ngay
+    if (res && (res.kho !== k || res.revision !== rev)) res = null; // xóa kết quả cũ khỏi màn hình ngay
     drawOverview(); if (kChanged) { nb = null; $('#v4nbout').hidden = true; nbStatus(''); nbGen++; }
-    if (tab === 'rk') drawRank(); if (tab === 'lg') drawLog();
+    if (tab === 'rk') drawRank(); if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar();
     if (rows.length < 1000) { say(`Kho ${k} · có ${vi(rows.length)} phiên, cần ≥ 1.000 phiên để bật bộ tự chọn.`); setSum('cần ≥ 1.000 phiên'); return; }
     if (typeof Worker !== 'function') { say('Trình duyệt không hỗ trợ chạy nền (Web Worker) – V4 không tính được.'); setSum('không hỗ trợ'); return; }
     say(`Kho ${k} · Đang tính lại…`); setSum('đang tính lại…');
-    const t0 = Date.now(), target = rows[rows.length - 1][0] + 1;
+    const target = rows[rows.length - 1][0] + 1;
     const start = async () => {
       if (id !== gen) return;
-      // chờ V3 học xong để dùng chung kết quả RF/XGB đã lưu (tối đa 2 phút)
-      const V = window.V3LAST; if (!(V && V.k === k && V.r && V.r.target === target) && Date.now() - t0 < 120000) { say(`Kho ${k} · Chờ V3 học xong để dùng chung RF/XGB…`); timer = setTimeout(start, 1500); return; }
       if (busy && wP) { wP.terminate(); wP = null; } // hủy yêu cầu cũ
-      const cache = await idbGet('cache', 'k' + k); if (id !== gen) return;
+      const cache = await L4.get('cache', 'k' + k), mlc = await mlCacheGet(k); if (id !== gen) return;
       const w = wP || (wP = mkWorker()); busy = true; const reqId = 'p' + id;
       const on = e => { const d = e.data; if (d.id !== reqId) return;
-        if (id !== gen) { if (d.type === 'predict' || d.type === 'error') w.removeEventListener('message', on); return; }
+        if (id !== gen) { if (d.type === 'predict' || d.type === 'error') w.removeEventListener('message', on); return; } // phản hồi đến muộn: bỏ
         if (d.type === 'progress') { say(`Kho ${k} · Đang tính lại… ${d.stage} ${vi(d.done)}/${vi(d.total)}`); return; }
-        if (d.type === 'checkpoint') { idbPut('cache', 'k' + k, d.cache); return; }
+        if (d.type === 'checkpoint') { L4.put('cache', 'k' + k, d.cache); return; }
         w.removeEventListener('message', on); busy = false;
         if (d.type === 'error') { lastSig = ''; say('Chưa tính được V4 · ' + d.err + ' · bấm Tính lại.'); setSum('lỗi – bấm Tính lại'); return; }
         if (d.kho !== cur.k || d.revision !== cur.rev || d.request_id !== reqId || d.target !== target) { say('Kết quả V4 không khớp kho/dữ liệu – đã bỏ, đang tính lại.'); lastSig = ''; update(cur.k, cur.all); return; }
-        idbPut('cache', 'k' + k, d.cache); delete d.cache; res = d;
-        say(`Kho ${k} · Phiên tới #${d.target} · ${d.sel && d.sel.status === 'ok' ? 'đã tính xong' : 'không đủ dữ liệu cho bộ chọn'}`); drawOverview(); if (tab === 'rk') drawRank();
-        journal(k, rows, d).then(() => { if (tab === 'lg') drawLog(); }).catch(() => {}); };
+        L4.put('cache', 'k' + k, d.cache); for (const [key, v] of Object.entries(d.mlAdd || {})) L4.put('mlcache', key, v);
+        delete d.cache; delete d.mlAdd; res = d;
+        say(`Kho ${k} · Phiên tới #${d.target} · ${d.sel && d.sel.status === 'ok' ? 'đã tính xong' : 'không đủ dữ liệu cho bộ chọn'}${d.ml_missing && d.ml_missing.length ? ' · ' + d.ml_missing.length + ' khối RF/XGB thiếu (một lớp)' : ''}`);
+        drawOverview(); if (tab === 'rk') drawRank(); if (tab === 'ex') drawPar();
+        journal(k, rows, d).then(() => { if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar(); }).catch(() => {}); };
       w.addEventListener('message', on);
-      w.postMessage({ id: reqId, type: 'predict', kho: k, revision: rev, request_id: reqId, rows, cfg: cfgOf(k), code: CODE_VER, cache, v3cache: v3cache(k) });
+      w.postMessage({ id: reqId, type: 'predict', kho: k, revision: rev, request_id: reqId, rows, cfg: cfgOf(k), code: CODE_VER, cache, mlcache: mlc });
     };
-    timer = setTimeout(start, 700);
+    timer = setTimeout(start, 500);
   }
-  window.__v4 = () => ({ gen, lastSig, res, cur: { k: cur.k, n: cur.rows.length, rev: cur.rev }, lastBT });
+  window.__v4 = () => ({ gen, lastSig, res, cur: { k: cur.k, n: cur.rows.length, rev: cur.rev }, lastBT, mySeq, logErr });
   return update;
 })();
