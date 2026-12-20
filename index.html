@@ -392,7 +392,7 @@ body.popon{overflow:hidden}
 .popcard>.card{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
 .popcard .fold summary{pointer-events:none;min-height:0}.popcard .fold summary::after{display:none}.popcard .fold summary h2{font-size:16px}
 .popcard .fold details[open]>summary{margin-bottom:8px}
-#kc34 h2{margin:0 0 4px}.kc34h{margin:10px 0 4px;font-weight:800;font-size:14px}.kc34h small{font-weight:600;color:var(--mute);font-size:11.5px}
+#kc34 h2{margin:0 0 4px}.duo>.kcfull{grid-column:1/-1}.kc34h{margin:10px 0 4px;font-weight:800;font-size:14px}.kc34h small{font-weight:600;color:var(--mute);font-size:11.5px}
 .kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
 .sgref{margin-top:4px}.sgrefh{font-size:12px;font-weight:700;color:var(--mute);margin:8px 0 2px}.hc2.ref{opacity:.55}
 /* Hàng 3 công cụ: bấm để mở popup */
@@ -511,7 +511,6 @@ body.popon{overflow:hidden}
 <button type="button" class="tbtn" data-tool="c12"><b>Chấm 12 phiên</b><span id="tsum-c12">–</span></button>
 <button type="button" class="tbtn" data-tool="v4"><b>V4 · Biểu đồ tương đồng</b><span id="tsum-v4">đang tính…</span></button>
 </section>
-<section id="kc34" class="card" aria-label="Kiểm chứng V3 và V4"><h2>Kiểm chứng V3 · V4</h2><div id="kc34b"><p class="bt2">Đang tải…</p></div></section>
 <div id="toolhide" hidden>
 <section id="ai3" class="card">
 <h2>V3 · Tự chọn mô hình</h2>
@@ -594,6 +593,7 @@ body.popon{overflow:hidden}
 <div id="runnow"></div>
 <details class="allcyc"><summary>Bảng tất cả các cầu</summary><div class="scroll"><table><thead><tr><th>Cầu</th><th class="num">Số lần khớp</th><th class="num">Theo cầu đúng</th><th>Đánh giá</th></tr></thead><tbody id="runall"></tbody></table></div></details>
 </details></section>
+<section id="kc34" class="card kcfull" aria-label="Kiểm chứng V3 và V4"><h2>Kiểm chứng V3 · V4</h2><div id="kc34b"><p class="bt2">Đang tải…</p></div></section>
 <section class="card fold"><details data-k="pat" open><summary><h2>Tra cứu cầu đang chạy</h2></summary>
 <div id="pat" class="patl"></div>
 </details></section>
