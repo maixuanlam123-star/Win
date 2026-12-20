@@ -397,7 +397,7 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
         delete d.cache; delete d.mlAdd; res = d;
         say(`Kho ${k} · Phiên tới #${d.target} · ${d.sel && d.sel.status === 'ok' ? 'đã tính xong' : 'không đủ dữ liệu cho bộ chọn'}${d.ml_missing && d.ml_missing.length ? ' · ' + d.ml_missing.length + ' khối RF/XGB thiếu (một lớp)' : ''}`);
         drawOverview(); if (tab === 'rk') drawRank(); if (tab === 'ex') drawPar();
-        journal(k, rows, d).then(() => { if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar(); }).catch(() => {}); };
+        journal(k, rows, d).then(() => { if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar(); if (window.drawKC34) window.drawKC34(); }).catch(() => {}); };
       w.addEventListener('message', on);
       w.postMessage({ id: reqId, type: 'predict', kho: k, revision: rev, request_id: reqId, rows, cfg: cfgOf(k), code: CODE_VER, cache, mlcache: mlc });
     };
