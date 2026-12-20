@@ -392,7 +392,7 @@ body.popon{overflow:hidden}
 .popcard>.card{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
 .popcard .fold summary{pointer-events:none;min-height:0}.popcard .fold summary::after{display:none}.popcard .fold summary h2{font-size:16px}
 .popcard .fold details[open]>summary{margin-bottom:8px}
-#kc34 h2{margin:0 0 4px}.duo>.kcfull{grid-column:1/-1}.kc34h{margin:10px 0 4px;font-weight:800;font-size:14px}.kc34h small{font-weight:600;color:var(--mute);font-size:11.5px}
+#kc34 h2{margin:0 0 4px}#kc34 .kctools{padding:0;margin:6px 0 4px}.duo>.kcfull{grid-column:1/-1}.kc34h{margin:10px 0 4px;font-weight:800;font-size:14px}.kc34h small{font-weight:600;color:var(--mute);font-size:11.5px}
 .kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
 .sgref{margin-top:4px}.sgrefh{font-size:12px;font-weight:700;color:var(--mute);margin:8px 0 2px}.hc2.ref{opacity:.55}
 /* Hàng 3 công cụ: bấm để mở popup */
@@ -505,12 +505,6 @@ body.popon{overflow:hidden}
 #v4labbar{width:100%;height:10px}
 @media(max-width:479px){.v4kv{grid-template-columns:1fr}.v4kv dt{margin-top:4px}.v4t{font-size:11.5px}.v4t th,.v4t td{padding:4px 3px}}
 </style>
-<section class="card toolrow" aria-label="Công cụ phân tích">
-<button type="button" class="tbtn" data-tool="v3"><b>V3 · Tự chọn mô hình</b><span id="tsum-v3">đang học…</span></button>
-<button type="button" class="tbtn" data-tool="dc"><b>Dò cầu hay đúng</b><span id="tsum-dc">–</span></button>
-<button type="button" class="tbtn" data-tool="c12"><b>Chấm 12 phiên</b><span id="tsum-c12">–</span></button>
-<button type="button" class="tbtn" data-tool="v4"><b>V4 · Biểu đồ tương đồng</b><span id="tsum-v4">đang tính…</span></button>
-</section>
 <div id="toolhide" hidden>
 <section id="ai3" class="card">
 <h2>V3 · Tự chọn mô hình</h2>
@@ -593,7 +587,13 @@ body.popon{overflow:hidden}
 <div id="runnow"></div>
 <details class="allcyc"><summary>Bảng tất cả các cầu</summary><div class="scroll"><table><thead><tr><th>Cầu</th><th class="num">Số lần khớp</th><th class="num">Theo cầu đúng</th><th>Đánh giá</th></tr></thead><tbody id="runall"></tbody></table></div></details>
 </details></section>
-<section id="kc34" class="card kcfull" aria-label="Kiểm chứng V3 và V4"><h2>Kiểm chứng V3 · V4</h2><div id="kc34b"><p class="bt2">Đang tải…</p></div></section>
+<section id="kc34" class="card kcfull" aria-label="Kiểm chứng V3 và V4"><h2>Kiểm chứng V3 · V4</h2>
+<div class="toolrow kctools" aria-label="Công cụ phân tích">
+<button type="button" class="tbtn" data-tool="v3"><b>V3 · Tự chọn mô hình</b><span id="tsum-v3">đang học…</span></button>
+<button type="button" class="tbtn" data-tool="dc"><b>Dò cầu hay đúng</b><span id="tsum-dc">–</span></button>
+<button type="button" class="tbtn" data-tool="c12"><b>Chấm 12 phiên</b><span id="tsum-c12">–</span></button>
+<button type="button" class="tbtn" data-tool="v4"><b>V4 · Biểu đồ tương đồng</b><span id="tsum-v4">đang tính…</span></button>
+</div><div id="kc34b"><p class="bt2">Đang tải…</p></div></section>
 <section class="card fold"><details data-k="pat" open><summary><h2>Tra cứu cầu đang chạy</h2></summary>
 <div id="pat" class="patl"></div>
 </details></section>
@@ -637,7 +637,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">20/12 · V4.2 (thêm khung Kiểm chứng V3 · V4; V3/V4/Dò cầu/Chấm 12 vào Tham khảo · không tính phiếu; thêm ô V3, V4 đoán đúng; sửa lịch học, độ phủ quyết định, nhật ký đính chính; chạy song song B3/B7/C1/C6 thử nghiệm; giữ nguyên V3, Dò cầu, Chấm 12 phiên)</div>
+<div class="setlab">Phiên bản</div><div class="ver">20/12 · V4.2 (thêm khung Kiểm chứng V3 · V4; V3/V4/Dò cầu/Chấm 12 vào Tham khảo · không tính phiếu; thêm ô V3, V4 đoán đúng; 4 nút công cụ nằm trong khung Kiểm chứng V3 · V4; sửa lịch học, độ phủ quyết định, nhật ký đính chính; chạy song song B3/B7/C1/C6 thử nghiệm; giữ nguyên V3, Dò cầu, Chấm 12 phiên)</div>
 </div>
 </details></section>
 </div></main>
