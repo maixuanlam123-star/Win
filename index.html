@@ -395,7 +395,8 @@ body.popon{overflow:hidden}
 .kcwrap{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.kcwrap .kcst{margin-top:0}
 .sgref{margin-top:4px}.sgrefh{font-size:12px;font-weight:700;color:var(--mute);margin:8px 0 2px}.hc2.ref{opacity:.55}
 /* Hàng 3 công cụ: bấm để mở popup */
-.toolrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px}
+.toolrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px}
+@media (max-width:719px){.toolrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tbtn{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;min-height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit;min-width:0}
 .tbtn:hover{border-color:var(--ink)}.tbtn b{font-size:14px;line-height:1.25}.tbtn span{font-size:12.5px;color:var(--mute);line-height:1.3;overflow-wrap:anywhere}
 .tbtn span .tt{color:#d9534f;font-weight:800}.tbtn span .tx{color:#3a7bd5;font-weight:800}
@@ -482,11 +483,32 @@ body.popon{overflow:hidden}
 #ai3 button{font-size:13px;padding:6px 10px}
 #ai3 .aiTools{justify-content:flex-start;margin-top:12px}
 @media(max-width:550px){#ai3 .aiGrid{font-size:11px}#ai3 .aiGrid>*{padding:7px 1px}}
+/* V4 · Biểu đồ tương đồng và tự chọn */
+#ai4{border-top:4px solid #6b4f9e;font-size:14px;line-height:1.5;min-width:0}
+#ai4 h2{margin:0;font-size:19px}#ai4 p{margin:.5em 0}#ai4 button{font-size:13px;padding:6px 10px}
+#v4state,#ai4 .v4note,#v4nbst,#v4labst{color:var(--mute);font-size:13px}
+.v4tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.v4tabs button[aria-selected=true]{background:var(--ink);color:var(--card)}
+.v4head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:8px 0}.v4head strong{font-size:22px}.v4head span{color:var(--mute);font-size:13px}
+.v4head2{font-weight:700;background:rgba(127,127,127,.12);border-radius:10px;padding:8px 10px}
+.v4kv{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:4px 12px;margin:6px 0;font-size:13.5px}.v4kv dt{color:var(--mute)}.v4kv dd{margin:0;overflow-wrap:anywhere;min-width:0}
+.v4kv code{font-size:12px}.v4sim{margin-top:8px}.v4sim summary{cursor:pointer;color:var(--mute)}
+.v4ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}.v4ctl label{display:flex;gap:4px;align-items:center;font-size:13px}
+.v4ctl select,.v4ctl input[type=text]{font:inherit;font-size:13px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);max-width:150px}
+.v4tw{overflow-x:auto;max-width:100%}.v4t{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.v4t th,.v4t td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.v4t th:first-child,.v4t td:first-child{text-align:left;white-space:normal}
+.v4t tr.on td{background:#6b4f9e1f}.v4t .tt{color:#d9534f}.v4t .tx{color:#3a7bd5}
+#ai4 svg{width:100%;height:auto;display:block;margin-top:6px}.v4mid{stroke:var(--line);stroke-dasharray:2 3}.v4sep{stroke:var(--mute);stroke-dasharray:4 3}.v4ax{font-size:11px;fill:var(--mute)}
+.v4lq{fill:none;stroke:var(--ink);stroke-width:2.4}.v4ls{fill:none;stroke:#c48a2c;stroke-width:2.2;stroke-dasharray:6 4}.v4pq{fill:var(--ink)}.v4ps{fill:#c48a2c}.v4pf{fill:none;stroke:#c48a2c;stroke-width:2.5}
+.v4dq{fill:none;stroke-width:2}.v4ds{fill:none;stroke-width:1.6;stroke-dasharray:5 4;opacity:.65}
+.v4leg{font-size:12px;color:var(--mute)}.v4leg .ls{color:#c48a2c}
+#v4labbar{width:100%;height:10px}
+@media(max-width:479px){.v4kv{grid-template-columns:1fr}.v4kv dt{margin-top:4px}.v4t{font-size:11.5px}.v4t th,.v4t td{padding:4px 3px}}
 </style>
 <section class="card toolrow" aria-label="Công cụ phân tích">
 <button type="button" class="tbtn" data-tool="v3"><b>V3 · Tự chọn mô hình</b><span id="tsum-v3">đang học…</span></button>
 <button type="button" class="tbtn" data-tool="dc"><b>Dò cầu hay đúng</b><span id="tsum-dc">–</span></button>
 <button type="button" class="tbtn" data-tool="c12"><b>Chấm 12 phiên</b><span id="tsum-c12">–</span></button>
+<button type="button" class="tbtn" data-tool="v4"><b>V4 · Biểu đồ tương đồng</b><span id="tsum-v4">đang tính…</span></button>
 </section>
 <div id="toolhide" hidden>
 <section id="ai3" class="card">
@@ -499,6 +521,29 @@ body.popon{overflow:hidden}
 <p><b>Dòng kiểm lại "200 phiên kế tiếp"</b>: chạy lại đúng cách chọn này trên toàn lịch sử – cứ mỗi 200 phiên, chọn mô hình đứng đầu 600 phiên trước, rồi chấm chính mô hình đó ở 200 phiên sau (các phiên chưa dùng để chọn). Đây là con số cho biết bộ tự chọn có thật sự đoán tốt hơn 50% hay không.</p>
 <p>V3 chạy ngay trong app (cả điện thoại), dùng thẳng dữ liệu của kho đang mở và tự tính lại khi có phiên mới. Phần học chạy nền nên app không bị đơ; lần đầu khoảng 30 giây trên máy tính, lâu hơn trên điện thoại, sau đó dùng lại kết quả đã lưu nên chỉ vài giây. Kết quả gần giống bản Python cũ nhưng không trùng từng số lẻ (cách chia ngẫu nhiên khác nhau).</p></details>
 </section>
+<section id="ai4" class="card">
+<h2>V4 · Biểu đồ tương đồng và tự chọn</h2>
+<p id="v4state" role="status"></p>
+<div class="v4tabs" role="tablist"><button type="button" data-tab="ov" aria-selected="true">Tổng quan</button><button type="button" data-tab="nb" aria-selected="false">Tra biểu đồ</button><button type="button" data-tab="rk" aria-selected="false">Xếp hạng</button><button type="button" data-tab="lg" aria-selected="false">Nhật ký</button><button type="button" data-tab="lab" aria-selected="false">Phòng kiểm thử</button></div>
+<div class="v4pane" data-pane="ov"><div id="v4ov"></div><div class="v4ctl"><button type="button" id="v4retry">Tính lại</button></div></div>
+<div class="v4pane" data-pane="nb" hidden>
+<div class="v4ctl"><label>L <select id="v4L"></select></label><label>K <select id="v4K"></select></label><label>Kiểu <select id="v4M"></select></label><label>Kết thúc tại mã <input type="text" id="v4end" inputmode="numeric" placeholder="mới nhất"></label><button type="button" id="v4nbgo">Tìm</button><button type="button" id="v4nbx">Hủy</button></div>
+<p id="v4nbst" role="status"></p>
+<div id="v4nbout" hidden><p id="v4nbsum"></p><label class="v4ctl"><input type="checkbox" id="v4shape"> Hình dạng (trừ điểm đầu)</label><div id="v4chart"></div><div id="v4dice"></div><div class="v4tw" id="v4list"></div><div class="v4ctl"><button type="button" id="v4nbcsv">Xuất CSV mẫu</button></div></div>
+</div>
+<div class="v4pane" data-pane="rk" hidden><div class="v4ctl"><label>Cửa sổ xem <select id="v4rkw"><option>50</option><option>100</option><option>300</option><option selected>600</option></select></label></div><div id="v4rk"></div></div>
+<div class="v4pane" data-pane="lg" hidden><div id="v4lg"></div><div class="v4ctl"><button type="button" id="v4lgx">Xuất nhật ký CSV</button></div></div>
+<div class="v4pane" data-pane="lab" hidden>
+<div class="v4ctl"><label>Kho <select id="v4labkho"><option value="1">Kho 1</option><option value="2">Kho 2</option></select></label><label>Dữ liệu <select id="v4labsrc"><option value="app">Dữ liệu kho trong app</option><option value="file">Tệp CSV</option></select></label><input type="file" id="v4labfile" accept=".csv,text/csv" hidden></div>
+<div class="v4ctl"><button type="button" id="v4run">Chạy</button><button type="button" id="v4pause">Tạm dừng</button><button type="button" id="v4resume">Tiếp tục</button><button type="button" id="v4cancel">Hủy</button></div>
+<progress id="v4labbar" value="0" max="1"></progress><p id="v4labst" role="status"></p><div id="v4labres"></div>
+<div class="v4ctl"><button type="button" id="v4btcsv">Xuất CSV chi tiết</button><button type="button" id="v4btxls">Xuất Excel tổng hợp</button><button type="button" id="v4btmd">Xuất báo cáo Markdown</button></div>
+</div>
+<details><summary>Cách V4 hoạt động</summary>
+<p>V4 tìm các đoạn lịch sử giống đoạn vừa ra (7 cách so: chuỗi Tài/Xỉu, tổng, biến thiên, hình dạng, ba viên, láng giềng gần phối hợp, DTW), cùng Random Forest, XGBoost và tổ hợp. Trước mỗi phiên, bộ tự chọn lấy phương pháp đúng nhiều nhất trong 600 mục tiêu gần nhất (hòa thì Brier, rồi giữ mô hình hiện tại). Mọi dự báo chỉ dùng các phiên đã có trước phiên cần đoán; mẫu lịch sử và kết quả theo sau phải liền mã và đứng trước đoạn đang so.</p>
+<p>Cấu hình L/K của từng cách đã chọn trên 80% đầu dữ liệu và khóa trước khi chấm 20% cuối. Kết quả kiểm thử đó chưa cho thấy bộ tự chọn hơn mốc đơn giản (phía đa số 600 phiên), nên thẻ chính ghi <b>Không đủ tín hiệu</b>. Điểm gần 95/100 chỉ nói hai đoạn giống nhau, không phải 95% khả năng đúng.</p>
+<p>V4 chạy ngay trong app (máy tính và điện thoại), tính nền nên không đơ. Lần đầu mỗi kho cần chờ V3 học xong rồi tìm mẫu cho toàn lịch sử (máy tính khoảng 0,5–1 phút, điện thoại lâu hơn); sau đó chỉ tính phần thay đổi. Kết quả và nhật ký V4 lưu trong trình duyệt (IndexedDB).</p></details>
+</section>
 <section class="card fold dcc"><details data-k="docau"><summary><h2>Dò cầu hay đúng (kiểm lại ở phần sau)</h2></summary>
 <div id="dcres" aria-live="polite"></div>
 </details></section>
@@ -507,6 +552,9 @@ body.popon{overflow:hidden}
 </details></section>
 </div>
 <script src="v3.js"></script>
+<script src="v4core.js"></script>
+<script src="v4-config.js"></script>
+<script src="v4.js"></script>
 
 
 
@@ -585,7 +633,7 @@ body.popon{overflow:hidden}
 <div class="setlab">Dữ liệu</div><div id="sum" class="sync">Đang tải dữ liệu…</div>
 <div class="setlab">Google Sheet</div><div id="sync" class="sync"></div>
 <div class="setlab">Ứng dụng</div><div><div id="inst" class="sync" hidden></div><div id="instdone" class="sync">Đang mở trong trình duyệt hoặc đã cài.</div></div>
-<div class="setlab">Phiên bản</div><div class="ver">19/12 · y (V3, Dò cầu, Chấm 12 phiên: 1 hàng nút, bấm mở popup)</div>
+<div class="setlab">Phiên bản</div><div class="ver">20/12 · V4 (biểu đồ tương đồng, 10 phương pháp, tự chọn, phòng kiểm thử; giữ nguyên V3, Dò cầu, Chấm 12 phiên)</div>
 </div>
 </details></section>
 </div></main>
@@ -1008,6 +1056,7 @@ function render(){
   renderBT(all);
   if(window.khoDraw)window.khoDraw();
   if(loaded&&window.v3Update)window.v3Update(KHO,all);
+  if(loaded&&window.v4Update)window.v4Update(KHO,all);
 }
 
 /* ---------- compact history ---------- */
@@ -1645,7 +1694,7 @@ const SIG_DESC={
 // ô chi tiết bên dưới tương ứng với từng cách tính: chuyển nguyên ô vào popup, đóng thì trả về chỗ cũ
 const SIG_CARD={runc:'run',runh:'run',bet:'run',cyc:'cyc',pat:'pat',ch3:'pat',avg:'avg',sum:'avg',c12:'cham12',dc:'docau'};let popMoved=null;
 function popDetach(){if(!popMoved)return;const {sec,ph,d,open}=popMoved;popMoved=null;if(ph.parentNode){ph.parentNode.insertBefore(sec,ph);ph.remove()}if(d.open!==open)d.open=open}
-function popAttach(k){if(k==='v3'){const sec=document.getElementById('ai3');if(!sec)return;const ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d:{open:true},open:true};const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w);return}
+function popAttach(k){if(k==='v3'||k==='v4'){const sec=document.getElementById(k==='v3'?'ai3':'ai4');if(!sec)return;const ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d:{open:true},open:true};const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w);return}
   const dk=SIG_CARD[k],d=dk&&document.querySelector(`.quad details[data-k="${dk}"], .dcc details[data-k="${dk}"]`);if(!d)return;
   const sec=d.closest('section'),ph=document.createComment('o-chi-tiet');sec.parentNode.insertBefore(ph,sec);popMoved={sec,ph,d,open:d.open};
   d.open=true;const w=document.createElement('div');w.className='popcard';w.appendChild(sec);$('#popb').appendChild(w)}
@@ -1668,7 +1717,7 @@ function sigPop(k){popDetach();const x=SIGL.find(v=>v.k===k),pop=$('#sgpop');if(
   popAttach(k);
   pop.hidden=false;document.body.classList.add('popon');$('#popx').focus()}
 // hàng 3 công cụ: bấm nút -> popup chỉ có nguyên ô tương ứng (đóng thì ô về vùng ẩn)
-const TOOL_T={v3:'V3 · Tự chọn mô hình',dc:'Dò cầu hay đúng',c12:'Chấm phương án 12 phiên gần nhất'};
+const TOOL_T={v4:'V4 · Biểu đồ tương đồng và tự chọn',v3:'V3 · Tự chọn mô hình',dc:'Dò cầu hay đúng',c12:'Chấm phương án 12 phiên gần nhất'};
 function toolPop(k){popDetach();const pop=$('#sgpop');if(!pop)return;$('#popb').className='tool';$('#popb').innerHTML=`<h3 id="popt">${TOOL_T[k]}</h3>`;
   popAttach(k);pop.dataset.from='';pop.dataset.tool=k;pop.hidden=false;document.body.classList.add('popon');$('#popx').focus()}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.tbtn');if(b)toolPop(b.dataset.tool)});
