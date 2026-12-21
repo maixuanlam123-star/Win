@@ -483,10 +483,22 @@ function V4Factory(V3Factory) {
     return adj;
   }
 
+  /* V4.3 thử nghiệm · E2 (chỉ dùng cho luồng song song, không ảnh hưởng A2/B3/B7/C1/C6).
+     b7, b3: đầu ra runner tại t ({p, id}); dist(id) → mảng khoảng cách đã sắp tăng (KNN: samples d.knn, DTW: dtw) của truy vấn t;
+     th = {KNN, DTW} ngưỡng đã khóa; minN = số mẫu tối thiểu. Trung vị = trung bình hai phần tử giữa (như evaluate.py / make.cjs). */
+  function e2Decide(b7, b3, dist, th, minN) {
+    var id = b7 && b7.id || null, q = id && th ? th[id] : undefined, inf = { b7: id, n: null, median: null, q25: q == null ? null : q, passed: false, why: null };
+    if (q == null) inf.why = 'B7 chọn ' + (id || 'không có') + ', không phải KNN/DTW';
+    else { var a = dist(id) || []; inf.n = a.length; inf.median = a.length ? (a[Math.floor(a.length / 2)] + a[Math.floor((a.length - 1) / 2)]) / 2 : null;
+      if (inf.n < minN) inf.why = 'chỉ ' + inf.n + ' mẫu sau lọc (cần ≥ ' + minN + ')';
+      else if (!(inf.median <= q)) inf.why = 'trung vị khoảng cách ' + inf.median.toFixed(4) + ' > ngưỡng ' + q.toFixed(4);
+      else inf.passed = true; }
+    return { p: inf.passed ? b7.p : b3.p, id: inf.passed ? id : (b3.id || null), reason: inf.passed ? null : 'quay về B3: ' + inf.why, e2: inf };
+  }
   return { VERSION: VERSION, IDS: IDS, SEARCH_IDS: SEARCH_IDS, NAMES: NAMES, WEIGHTS: W, DEFAULT_CFG: DEFAULT_CFG,
     parseCSV: parseCSV, validateRows: validateRows, revision: revision, summary: summary, buildState: buildState, targetInfo: targetInfo,
     scan: scan, order: order, filterOverlap: filterOverlap, dtw: dtw, searchMethods: searchMethods, scratch: function () { return scratch; },
     mlPredictions: mlPredictions, predictTarget: predictTarget, combine: combine, classifyP: classifyP, scoreWindow: scoreWindow, sideOf: sideOf, select: select, v3Select: v3Select, replay: replay,
-    makeRunner: makeRunner, STRATS: STRATS, COMBOS: COMBOS, metrics: metrics, blockBootstrap: blockBootstrap, holm: holm, rng: rng };
+    makeRunner: makeRunner, e2Decide: e2Decide, STRATS: STRATS, COMBOS: COMBOS, metrics: metrics, blockBootstrap: blockBootstrap, holm: holm, rng: rng };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { V4Factory: V4Factory };

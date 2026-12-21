@@ -3,11 +3,69 @@
    (3) đính chính là chuỗi sự kiện, không mất khi kết quả đổi qua lại; (4) bằng chứng lấy từ evidence.json, xét hai cận khoảng.
    Thêm: chạy song song B3, B7, C1, C6 (thử nghiệm, có công tắc), không thay mặc định A2. */
 'use strict';
+/* ---------- V4.2.1 · P1-A: MỘT hàm tổng hợp nhật ký trực tiếp dùng chung cho khung Kiểm chứng, Thử nghiệm, Nhật ký, ô Tổng hợp, CSV ----------
+   Lọc phạm vi TRƯỚC (kho, chế độ, chiến lược, phiên bản mô hình, cấu hình, bỏ bản cũ legacy) rồi mới nhóm theo mã đích.
+   Không có dòng trong phạm vi → trả mẫu số 0 (giao diện hiện "Chưa có dữ liệu"), KHÔNG tự lấy nhóm khác. */
+window.V4Sum = (() => {
+  if (typeof V4Factory !== 'function') return null;
+  const C = V4Factory(null);
+  // chuẩn hóa một bản ghi (từ IndexedDB hoặc CSV): nhãn Tài=1, Xỉu=0, trống=null; p hữu hạn trong [0,1] hoặc null; legacy chỉ true khi thật sự true
+  const lab = v => v === 1 || v === 0 ? v : v === 'Tài' || v === '1' || v === 1 ? 1 : v === 'Xỉu' || v === '0' ? 0 : null;
+  const num = v => { if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null; const x = typeof v === 'number' ? v : Number(String(v).trim().replace(',', '.')); return Number.isFinite(x) ? x : null; };
+  const bool = v => v === true || v === 'true' || v === 'TRUE' || v === '1' || v === 1;
+  function norm(r) {
+    const f = r.f || r, h = r.head === undefined ? null : r.head, int = v => { const x = num(v); return x == null ? null : Math.trunc(x); };
+    return { fk: f.fk || null, kho: int(f.kho), target: int(f.target), strategy: f.strategy || null, mode: f.mode || (bool(f.legacy) ? 'live' : null), model_version: f.model_version || null,
+      config_id: f.config_id || null, legacy: bool(f.legacy), created: f.created_at_utc || null, p: num(f.p_tai),
+      first: h ? lab(h.first) : lab(f.cham_lan_dau), label: h ? lab(h.label) : lab(f.nhan_hieu_luc), withdrawn: h ? (h.label == null && h.first != null) : (lab(f.cham_lan_dau) != null && lab(f.nhan_hieu_luc) == null) };
+  }
+  // CSV xuất từ tab Nhật ký → [{f, head}] (dùng cho nhập kiểm thử/đối chiếu); giữ nguyên giá trị gốc, chuẩn hóa khi tổng hợp
+  function parseCSV(text) {
+    const t = String(text).replace(/^\ufeff/, ''), out = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < t.length; i++) { const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(cell); out.push(row); row = []; cell = ''; } else cell += c; }
+    if (cell !== '' || row.length) { row.push(cell); out.push(row); }
+    const H = out.shift() || []; return out.filter(r => r.length > 1).map(r => { const o = {}; H.forEach((h, i) => o[h] = r[i] === undefined ? '' : r[i]); return o; });
+  }
+  function fromCSV(text) { return parseCSV(text).map(o => ({ f: o, head: { first: lab(o.cham_lan_dau), label: lab(o.nhan_hieu_luc) } })); }
+  const inScope = (x, sc) => (sc.kho == null || x.kho === sc.kho) && (sc.mode == null || x.mode === sc.mode) && (!sc.strategy || x.strategy === sc.strategy)
+    && (sc.model_version == null || x.model_version === sc.model_version) && (sc.config_id == null || x.config_id === sc.config_id) && (sc.includeLegacy || !x.legacy);
+  // scope: {kho, mode:'live', strategy, model_version, config_id, includeLegacy, label:'first'|'effective', lastId (mã lớn nhất đã có trong dữ liệu)}
+  function summarize(records, scope) {
+    const sc = Object.assign({ mode: 'live', label: 'first', includeLegacy: false }, scope || {}), byT = new Map(); let dupSame = 0, conflicts = 0;
+    for (const r of records) { const x = norm(r); if (x.target == null || !inScope(x, sc)) continue;
+      const k = x.kho + '|' + x.target + '|' + x.strategy + '|' + x.model_version, o = byT.get(k);
+      if (!o) { byT.set(k, x); continue; }
+      if (o.p === x.p && o.first === x.first && o.label === x.label) { dupSame++; continue; }
+      conflicts++; const q = o.first !== x.first || o.label !== x.label; // nhãn mâu thuẫn → cách ly; chỉ khác dự báo → giữ bản ghi sớm nhất
+      if ((x.created || '~') < (o.created || '~')) { x.conflict = true; x.quarantine = q || o.quarantine; byT.set(k, x); } else { o.conflict = true; o.quarantine = q || o.quarantine; } }
+    let N = 0, nProb = 0, sumB = 0, decided = 0, hits = 0, pending = 0, missing = 0, withdrawn = 0, quarantined = 0, total = 0;
+    for (const x of byT.values()) { total++;
+      if (x.quarantine) { quarantined++; continue; }
+      const y = sc.label === 'first' ? x.first : x.label;
+      if (y !== 0 && y !== 1) { if (x.withdrawn && sc.label !== 'first') withdrawn++; else if (sc.lastId != null && x.target <= sc.lastId) missing++; else pending++; continue; }
+      if (x.withdrawn) withdrawn++;
+      N++; const c = C.classifyP(x.p); if (c.prob) { nProb++; sumB += (x.p - y) ** 2; }
+      if (c.side !== 0 && c.side !== 1) continue; decided++; if (c.side === y) hits++; }
+    return { scope: sc, total, N, decided, hits, acc: decided ? hits / decided : null, coverage: N ? decided / N : null, nProb, brier: nProb ? sumB / nProb : null,
+      pending, missing, withdrawn, dupSame, conflicts, quarantined };
+  }
+  // so hai nhóm trên GIAO mã đích có cùng nhãn (bảng so sánh tách khỏi thống kê từng nhóm)
+  function compare(records, scA, scB) {
+    const pick = sc => { const m = new Map(); records.forEach(r => { const x = norm(r); if (x.target != null && inScope(x, Object.assign({ mode: 'live', includeLegacy: false }, sc))) m.set(x.kho + '|' + x.target, x); }); return m; };
+    const A = pick(scA), B = pick(scB), lb = scA.label || 'first', common = [];
+    for (const [k, a] of A) { const b = B.get(k); if (!b) continue; const ya = lb === 'first' ? a.first : a.label, yb = lb === 'first' ? b.first : b.label; if ((ya === 0 || ya === 1) && ya === yb) common.push({ target: a.target, y: ya, a: C.sideOf(a.p), b: C.sideOf(b.p) }); }
+    return { n: common.length, aHits: common.filter(c => c.a === c.y).length, bHits: common.filter(c => c.b === c.y).length, targets: common.map(c => c.target) };
+  }
+  return { norm, parseCSV, fromCSV, summarize, compare, lab };
+})();
 window.v4Update = (() => {
   const LOCK = window.V4_LOCKED, root = document.getElementById('ai4');
   if (!LOCK || !root || typeof V4Factory !== 'function' || typeof V3Factory !== 'function' || !window.V4Log) return null;
   const C0 = V4Factory(null), IDS = C0.IDS, NAMES = C0.NAMES, CODE_VER = C0.VERSION + '+' + LOCK.config_id, L4 = window.V4Log;
-  const PAR = ['A2', 'B3', 'B7', 'C1', 'C6'], PNAME = { A2: 'A2 · bộ chọn mặc định', B3: 'B3 · chọn RF/XGB', B7: 'B7 · RF/XGB/KNN/DTW', C1: 'C1 · 50% B3 + 50% B7', C6: 'C6 · theo 100 bất đồng' };
+  window.V4_MODEL_VERSION = CODE_VER; // phiên bản mô hình đang dùng (bản vá giao diện/nhật ký 4.2.1 giữ nguyên vì đầu ra dự báo không đổi)
+  const PAR = ['A2', 'B3', 'B7', 'C1', 'C6', 'E2'], PNAME = { A2: 'A2 · bộ chọn mặc định', B3: 'B3 · chọn RF/XGB', B7: 'B7 · RF/XGB/KNN/DTW', C1: 'C1 · 50% B3 + 50% B7', C6: 'C6 · theo 100 bất đồng', E2: 'E2 · B7 khi KNN/DTW đủ mẫu gần (V4.3)' };
   const $ = s => root.querySelector(s), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pc1 = x => x == null ? '–' : (100 * x).toFixed(1).replace('.', ',') + '%', pct = (a, b) => b ? pc1(a / b) : '–', f4 = x => x == null ? '–' : x.toFixed(4).replace('.', ',');
   const vi = n => Number(n).toLocaleString('vi-VN'), sideTxt = s => s === 1 ? 'Tài' : s === 0 ? 'Xỉu' : s === -1 ? 'Hòa' : '–';
@@ -75,7 +133,10 @@ window.v4Update = (() => {
       mem[d.kho] = { revision: d.revision, rows: rows, st: st };
       var models = {}; for (var k in latest.models) { var x = latest.models[k]; models[k] = { status: x.status, p: x.p, n: x.n, a: x.a, raw: x.raw, L: x.L, K: x.K, reason: x.reason, before: x.before, after: x.after, trained_rows: x.trained_rows }; }
       var strat = null;
-      if (lastOut) { strat = { agree: lastOut._agree, n_dis: lastOut._ndis, switches: runner.state().switches }; ['B3', 'B7', 'C1', 'C6'].forEach(function (k) { var v = lastOut[k]; strat[k] = { p: v.p, id: v.id || null, w: v.w == null ? null : v.w, warmup: !!v.warmup, reason: v.reason || null }; }); }
+      if (lastOut) { strat = { agree: lastOut._agree, n_dis: lastOut._ndis, switches: runner.state().switches }; ['B3', 'B7', 'C1', 'C6'].forEach(function (k) { var v = lastOut[k]; strat[k] = { p: v.p, id: v.id || null, w: v.w == null ? null : v.w, warmup: !!v.warmup, reason: v.reason || null }; });
+        // V4.3 · E2 (thử nghiệm): nhận B7 chỉ khi B7 chọn KNN/DTW, đủ ≥ min_n mẫu và trung vị khoảng cách ≤ ngưỡng đã khóa theo kho; còn lại dùng B3
+        if (d.e2) { var ED = C.e2Decide(lastOut.B7, lastOut.B3, function (id) { var z = C.searchMethods(st, n, cfg, true, [id])[id] || {}; return (id === 'DTW' ? z.dtw : (z.samples || []).map(function (q) { return q.d.knn; })) || []; }, d.e2.th, d.e2.min_n);
+          ED.e2.rule = d.e2.id; strat.E2 = { p: ED.p, id: ED.id, w: null, warmup: false, reason: ED.reason, e2: ED.e2 }; } }
       postMessage({ id: d.id, type: 'predict', kho: d.kho, revision: d.revision, request_id: d.request_id, target: latest.target, last_id: rows[n - 1][0],
         status: last.state, sel: last.sel, models: models, v3: last.v3, base: last.base, states: states, win: win, strat: strat, ml_reason: ml.reason || null, ml_from: ml.from, ml_missing: ml.missing || [],
         reused: reused, computed: todo, diag: { fd: fd, fdId: cache && fd < cache.rows.length && fd < n ? rows[fd][0] : null, hadCache: !!cache, cacheRows: cache ? cache.rows.length : 0, smSecs: tSM / 1000, mlTot: mlTot, mlNew: Object.keys(mlAdd).length, mlSecs: tML }, seconds: (Date.now() - t0) / 1000, cache: { code: d.code, rows: rows, sm: sm }, mlAdd: mlAdd, rstate: rstate, resumed_from: resumedFrom, replay_seconds: replaySecs });
@@ -208,48 +269,110 @@ window.v4Update = (() => {
   async function drawPar() {
     const el = $('#v4ex'); if (!res || !res.strat) { el.innerHTML = '<p class="v4note">Chưa có kết quả (cần ≥ 1.000 phiên và 600 mục tiêu đã chấm).</p>'; return; }
     const S = res.strat, W = res.win.slice(-600), on = parOn();
-    const H = await L4.history(cur.k), live = {}; PAR.forEach(k => live[k] = { n: 0, h: 0, first: 0 });
-    H.forEach(({ f, head }) => { if (!live[f.strategy] || !head || head.label == null) return; const s = C0.sideOf(f.p_tai); if (s !== 0 && s !== 1) return; live[f.strategy].n++; if (s === head.first) live[f.strategy].first++; if (s === head.label) live[f.strategy].h++; });
-    const r = (k, p, extra) => { const s = winScore(W, w => k === 'A2' ? (w.sel ? w.sel[1] : null) : w.s[k]), L = live[k];
-      return `<tr><td>${esc(PNAME[k])}</td><td>${p == null ? '–' : f4(p)}</td><td>${sideTxt(C0.sideOf(p))}</td><td>${s.hits}/${s.N}</td><td>${pc1(s.decision_coverage)}</td><td>${f4(s.brier_real)}</td><td>${L.n ? L.first + '/' + L.n : 'chưa có'}</td><td>${esc(extra || '')}</td></tr>`; };
+    const k0 = cur.k, H = await L4.history(k0); if (k0 !== cur.k) return; // đổi kho giữa lúc đọc → bỏ
+    const last = cur.rows.length ? cur.rows[cur.rows.length - 1][0] : null, live = {};
+    PAR.forEach(k => live[k] = window.V4Sum.summarize(H, { kho: k0, strategy: k, model_version: CODE_VER, config_id: LOCK.config_id, label: 'first', lastId: last }));
+    const r = (k, p, extra) => { const L = live[k]; if (k === 'E2') return `<tr><td>${esc(PNAME[k])}</td><td>${p == null ? '–' : f4(p)}</td><td>${sideTxt(C0.sideOf(p))}</td><td colspan="3">hồi cứu 2 kho (báo cáo 21/12): 4.853/9.668 toàn kỳ, 1.206/2.334 ở 20% cuối</td><td>${L.N ? L.hits + '/' + L.decided + (L.decided < L.N ? ' (' + L.N + ' có nhãn)' : '') : 'chưa có dữ liệu'}</td><td>${esc(extra || '')}</td></tr>`;
+      const s = winScore(W, w => k === 'A2' ? (w.sel ? w.sel[1] : null) : w.s[k]);
+      return `<tr><td>${esc(PNAME[k])}</td><td>${p == null ? '–' : f4(p)}</td><td>${sideTxt(C0.sideOf(p))}</td><td>${s.hits}/${s.N}</td><td>${pc1(s.decision_coverage)}</td><td>${f4(s.brier_real)}</td><td>${L.N ? L.hits + '/' + L.decided + (L.decided < L.N ? ' (' + L.N + ' có nhãn)' : '') : 'chưa có dữ liệu'}</td><td>${esc(extra || '')}</td></tr>`; };
     const dis = W.filter(w => w.agree === false).length;
-    el.innerHTML = `<p class="v4head2">Chờ kiểm chứng · chưa thay mặc định. ${on ? 'Đang ghi dự báo của 4 luồng thử nghiệm trước mỗi phiên.' : 'Đã tắt ghi thử nghiệm (nhật ký cũ vẫn giữ).'}</p>
+    el.innerHTML = `<p class="v4head2">Chờ kiểm chứng · chưa thay mặc định. ${on ? 'Đang ghi dự báo của 5 luồng thử nghiệm (B3, B7, C1, C6, E2) trước mỗi phiên.' : 'Đã tắt ghi thử nghiệm (nhật ký cũ vẫn giữ).'}</p>
 <div class="v4tw"><table class="v4t"><thead><tr><th>Luồng</th><th>Điểm Tài</th><th>Nghiêng</th><th>Hồi cứu 600</th><th>Phủ</th><th>Brier</th><th>Trực tiếp (chấm lần đầu)</th><th>Ghi chú</th></tr></thead><tbody>
-${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định')}${r('B3', S.B3.p, S.B3.id || S.B3.reason)}${r('B7', S.B7.p, S.B7.id || S.B7.reason)}${r('C1', S.C1.p, 'w = 0,5')}${r('C6', S.C6.p, S.C6.warmup ? `đang dùng C1 (mới có ${S.n_dis} bất đồng, cần 100)` : `w = ${S.C6.w}`)}</tbody></table></div>
+${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định')}${r('B3', S.B3.p, S.B3.id || S.B3.reason)}${r('B7', S.B7.p, S.B7.id || S.B7.reason)}${r('C1', S.C1.p, 'w = 0,5')}${r('C6', S.C6.p, S.C6.warmup ? `đang dùng C1 (mới có ${S.n_dis} bất đồng, cần 100)` : `w = ${S.C6.w}`)}${S.E2 ? r('E2', S.E2.p, S.E2.e2.passed ? `nhận B7 (${S.E2.e2.b7}, ${S.E2.e2.n} mẫu, trung vị ${S.E2.e2.median.toFixed(4)} ≤ ${S.E2.e2.q25.toFixed(4)})` : S.E2.reason) : ''}</tbody></table></div>
 <p class="v4note">B3 và B7 ${S.agree ? 'cùng phía' : 'khác phía'} ở phiên tới. Trong 600 mục tiêu gần nhất có ${dis} lượt bất đồng; tổng số bất đồng đã biết ${vi(S.n_dis)}. Kiểm thử hồi cứu (đã xem 20% cuối) không cho thấy luồng nào hơn rõ rệt; chỉ đề xuất đổi mặc định khi có cải thiện ổn định trên phiên mới so với cả hai đối chứng, kiểm soát độ phủ và Brier.</p>`;
   }
 
   /* ---------- D. Nhật ký (live, chỉ ghi thêm) ---------- */
+  /* ---------- V4.2.1 · P1-B: phiên bản nguồn theo THAO TÁC, hàng đợi tuần tự theo kho ---------- */
+  const APP_BUILD = 'v4.2.1', known = {}, Q = {}, reconciled = {}, OPQ = 'xucxac.v421.opq';
+  const enqueue = (k, fn) => (Q[k] = (Q[k] || Promise.resolve()).then(fn).catch(e => { logErr = 'Nhật ký chưa lưu: ' + (e && e.message || e); drawLogBanner(); }));
+  const uuid = () => { try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) {} return 'op-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12); };
+  const staleMsg = () => { logErr = 'Tab này đang giữ dữ liệu cũ hơn tab khác – không ghi chấm điểm. Tải lại trang để dùng dữ liệu mới nhất.'; drawLogBanner(); };
+  const opqGet = () => { try { return JSON.parse(localStorage.getItem(OPQ) || '[]'); } catch (e) { return []; } };
+  const opqSet = a => { try { localStorage.setItem(OPQ, JSON.stringify(a)); return true; } catch (e) { return false; } };
+  const afterLog = () => { if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar(); if (window.drawKC34) window.drawKC34(); if (window.v3SigRefresh) window.v3SigRefresh(); };
+  async function sendOp(k, op) { // gửi (hoặc gửi lại) đúng một thao tác; lỗi tạm thời: giữ trong hàng đợi bền vững, lần sau gửi lại cùng mã thao tác
+    const r = await L4.applyOp(k, op);
+    if (r && r.error) { logErr = 'Chấm nhật ký chưa lưu (' + r.error + '): ' + r.msg + ' – sẽ gửi lại cùng thao tác.'; drawLogBanner(); return r; }
+    opqSet(opqGet().filter(x => x.op.id !== op.id));
+    if (r.stale) { staleMsg(); return r; }
+    known[k] = r.seq; reconciled[k] = op.revAfter; mySeq = r.seq; return r;
+  }
+  // gọi từ index.html sau khi writeRolls LƯU THÀNH CÔNG: chấm ngay, không chờ worker, không phụ thuộc công tắc thử nghiệm hay số dòng
+  window.v4OnWrite = (k, put, dels, allAfter, source) => {
+    const rows = allAfter.map(([p, d]) => [p, d[0], d[1], d[2]]);
+    const op = { id: uuid(), revAfter: C0.revision(rows), source: source || 'app', createdAtUTC: new Date().toISOString(),
+      changes: put.map(([p, d]) => ({ target: p, y: d[0] + d[1] + d[2] >= 11 ? 1 : 0, dice: d.join('-') })).concat(dels.map(p => ({ target: p, del: true }))) };
+    return enqueue(k, async () => { op.expectedSeq = known[k] == null ? null : known[k]; const q = opqGet(); q.push({ k, op }); opqSet(q); const r = await sendOp(k, op); afterLog(); return r; });
+  };
+  // khởi động: gửi lại các thao tác dở dang theo đúng thứ tự (cùng mã thao tác → không nhân đôi; tab đã cũ → bị từ chối, phần đối soát sẽ ghi)
+  opqGet().forEach(({ k, op }) => enqueue(k, () => sendOp(k, op)));
+  // dữ liệu đổi KHÔNG qua thao tác của tab này (tải trang, đồng bộ Sheet, xung đột, tab khác): đồng bộ số rồi đối soát toàn kho
+  function reconcile(k, rows, rev) {
+    return enqueue(k, async () => {
+      const r = await L4.syncRev(k, rev, known[k] == null ? null : known[k]);
+      if (r && r.error) { logErr = 'Nhật ký chưa lưu: ' + r.msg; drawLogBanner(); return; }
+      if (r.stale) { staleMsg(); return; }
+      known[k] = r.seq; mySeq = r.seq; if (reconciled[k] === rev || !rows.length) return;
+      const map = new Map(rows.map(x => [x[0], { y: x[1] + x[2] + x[3] >= 11 ? 1 : 0, dice: x[1] + '-' + x[2] + '-' + x[3] }]));
+      const sc = await L4.score(k, map, [rows[0][0], rows[rows.length - 1][0]], r.seq, rev);
+      if (sc && sc.error) { logErr = 'Chấm nhật ký chưa lưu (' + sc.error + '): ' + sc.msg; drawLogBanner(); return; }
+      if (sc && sc.skippedStale === -1) { staleMsg(); return; }
+      reconciled[k] = rev; if (sc && sc.added) afterLog();
+    });
+  }
+  // ghi dự báo trực tiếp: chỉ khi kết quả khớp dữ liệu MỚI NHẤT và mã đích chưa có kết quả; 5 luồng ghi trong MỘT giao dịch
   async function journal(k, rows, r) {
-    try { mySeq = await L4.registerRev(k, r.revision); } catch (e) { logErr = 'Nhật ký chưa lưu: ' + (L4.status().msg || 'lỗi mở cơ sở dữ liệu'); drawLogBanner(); return; }
-    if (r.status === 'pending') {
-      const base = { mode: 'live', kho: k, target: r.target, created_at_utc: new Date().toISOString(), last_observed_id: r.last_id, data_revision: r.revision, config_id: LOCK.config_id, model_version: CODE_VER, src_seq: mySeq };
+    if (r.status !== 'pending') return;
+    return enqueue(k, async () => {
+      if (cur.k !== k || cur.rev !== r.revision || cur.rows.some(x => x[0] === r.target)) return; // dữ liệu đã đổi / đích đã có kết quả → không ghi dự báo muộn
+      const base = { mode: 'live', kho: k, target: r.target, created_at_utc: new Date().toISOString(), last_observed_id: r.last_id, data_revision: r.revision, config_id: LOCK.config_id, model_version: CODE_VER, app_build: APP_BUILD, src_seq: known[k] == null ? null : known[k], time_status: 'ghi_truoc_luc_nhap' };
       const list = [['A2', r.sel && r.sel.status === 'ok' ? { p: r.sel.p, sub: r.sel.selected, reason: r.sel.reason } : { p: null, sub: null, reason: r.sel && r.sel.reason }]];
-      if (parOn() && r.strat) ['B3', 'B7', 'C1', 'C6'].forEach(s => list.push([s, { p: r.strat[s].p, sub: r.strat[s].id, w: r.strat[s].w, reason: r.strat[s].reason || (r.strat[s].warmup ? 'chưa đủ lịch sử – dùng C1' : null), a: r.strat.B3.p, b: r.strat.B7.p, agree: r.strat.agree, n_dis: r.strat.n_dis }]));
-      for (const [s, v] of list) {
-        const fk = k + '|' + r.target + '|' + s + '|' + CODE_VER, side = C0.sideOf(v.p);
-        const out = await L4.addForecast(fk, Object.assign({}, base, { strategy: s, sub_model: v.sub, p_tai: v.p, predicted_side: sideTxt(side), w: v.w == null ? null : v.w, a: v.a == null ? null : v.a, b: v.b == null ? null : v.b, agree: v.agree, n_dis: v.n_dis, reason: v.reason || null,
-          L: s === 'A2' && v.sub && LOCK.kho[k][v.sub] ? LOCK.kho[k][v.sub].L || null : null, K: s === 'A2' && v.sub && LOCK.kho[k][v.sub] ? LOCK.kho[k][v.sub].K || null : null }));
-        if (out && out.error) { logErr = 'Nhật ký chưa lưu (' + out.error + '): ' + out.msg; drawLogBanner(); return; }
-      }
-    }
-    const map = new Map(rows.map(x => [x[0], { y: x[1] + x[2] + x[3] >= 11 ? 1 : 0, dice: x[1] + '-' + x[2] + '-' + x[3] }]));
-    const sc = await L4.score(k, map, [rows[0][0], rows[rows.length - 1][0]], mySeq, r.revision);
-    if (sc && sc.error) { logErr = 'Chấm nhật ký chưa lưu (' + sc.error + '): ' + sc.msg; drawLogBanner(); } else if (sc && sc.skippedStale === -1) { logErr = 'Tab này đang giữ dữ liệu cũ hơn tab khác – không ghi chấm điểm. Tải lại trang.'; drawLogBanner(); } else { logErr = ''; drawLogBanner(); }
+      if (parOn() && r.strat) ['B3', 'B7', 'C1', 'C6', 'E2'].forEach(s => { const v = r.strat[s]; if (!v) return; list.push([s, { p: v.p, sub: v.id, w: v.w, reason: v.reason || (v.warmup ? 'chưa đủ lịch sử – dùng C1' : null), a: r.strat.B3.p, b: r.strat.B7.p, agree: r.strat.agree, n_dis: r.strat.n_dis, e2: v.e2 || null }]); });
+      const items = list.map(([s, v]) => { const fk = k + '|' + r.target + '|' + s + '|' + CODE_VER, side = C0.sideOf(v.p);
+        return [fk, Object.assign({}, base, { strategy: s, sub_model: v.sub, p_tai: v.p, predicted_side: sideTxt(side), w: v.w == null ? null : v.w, a: v.a == null ? null : v.a, b: v.b == null ? null : v.b, agree: v.agree, n_dis: v.n_dis, reason: v.reason || null,
+          L: s === 'A2' && v.sub && LOCK.kho[k][v.sub] ? LOCK.kho[k][v.sub].L || null : null, K: s === 'A2' && v.sub && LOCK.kho[k][v.sub] ? LOCK.kho[k][v.sub].K || null : null }, v.e2 ? { e2: v.e2 } : {})]; });
+      const out = await L4.addForecasts(items);
+      if (out && out.error) { logErr = 'Nhật ký chưa lưu (' + out.error + '): ' + out.msg; drawLogBanner(); return; }
+      afterLog();
+    });
   }
+  let logGen = 0;
+  const logScope = () => { const v = ($('#v4lgv') || {}).value || 'cur';
+    return v === 'old' ? { strategy: 'A2', includeLegacy: true, legacyOnly: true } : v === 'all' ? { strategy: 'A2', includeLegacy: true, all: true } : { strategy: 'A2', model_version: CODE_VER, config_id: LOCK.config_id }; };
   async function drawLog() {
-    const el = $('#v4lg'), H = (await L4.history(cur.k)).filter(x => x.f.strategy === 'A2' || x.f.legacy);
-    let n = 0, h1 = 0, hE = 0, rowsH = '';
+    const el = $('#v4lg'), id = ++logGen, k0 = cur.k, sc = logScope(), H0 = await L4.history(k0);
+    if (id !== logGen || k0 !== cur.k) return; // đổi kho / bộ lọc giữa lúc đọc → bỏ kết quả cũ
+    const last = cur.rows.length ? cur.rows[cur.rows.length - 1][0] : null, N = window.V4Sum.norm;
+    const H = H0.filter(x => { const n = N(x); return n.strategy === 'A2' && (sc.all ? true : sc.legacyOnly ? n.legacy : !n.legacy && n.model_version === CODE_VER && n.config_id === LOCK.config_id); });
+    // điểm: từng nhóm phiên bản riêng, KHÔNG gộp
+    const vers = [...new Set(H.map(x => (N(x).legacy ? 'legacy|' : '') + (N(x).model_version || '?')))];
+    const sumTxt = vers.map(v => { const lg = v.startsWith('legacy|'), mv = lg ? v.slice(7) : v;
+      const a = window.V4Sum.summarize(H.filter(x => (N(x).legacy ? 'legacy|' : '') + (N(x).model_version || '?') === v), { kho: k0, strategy: 'A2', includeLegacy: lg, label: 'first', lastId: last }),
+        b = window.V4Sum.summarize(H.filter(x => (N(x).legacy ? 'legacy|' : '') + (N(x).model_version || '?') === v), { kho: k0, strategy: 'A2', includeLegacy: lg, label: 'effective', lastId: last });
+      return `<b>${esc(lg ? 'Bản cũ ' + mv : mv)}</b>: ${a.decided ? `lần đầu ${a.hits}/${a.decided} (${pct(a.hits, a.decided)}) · hiệu lực ${b.hits}/${b.decided}` : 'chưa có lượt đã chấm'} · ${a.pending} chờ · ${a.missing} thiếu kết quả · ${b.withdrawn} thu hồi${a.conflicts ? ` · ${a.conflicts} xung đột (${a.quarantined} cách ly)` : ''}`; }).join('<br>') || 'Chưa có dữ liệu cho bộ lọc này.';
+    let rowsH = '';
     H.sort((a, b) => b.f.target - a.f.target).forEach(({ f, head, events }) => {
-      const s = C0.sideOf(f.p_tai), dec = s === 0 || s === 1, ok1 = head && dec && head.first != null ? s === head.first : null, okE = head && dec && head.label != null ? s === head.label : null;
-      if (ok1 != null) { n++; if (ok1) h1++; if (okE) hE++; }
+      const s = C0.sideOf(f.p_tai), dec = s === 0 || s === 1, ok1 = head && dec && head.first != null ? s === head.first : null;
       const nCorr = events.filter(e => e.type === 'correction').length, other = events.filter(e => /withdraw|restore|data_change/.test(e.type)).length;
-      if (rowsH.length < 60000) rowsH += `<tr><td>#${f.target}</td><td>${esc(String(f.created_at_utc || '').replace('T', ' ').slice(0, 19))}</td><td>${esc(f.sub_model || f.selected || '–')}</td><td>${f.p_tai == null ? '–' : f4(f.p_tai)}</td><td>${esc(f.predicted_side)}</td><td>${head ? sideTxt(head.first) : 'chờ'}</td><td>${head ? sideTxt(head.label) : 'chờ'}</td><td>${ok1 == null ? '–' : ok1 ? 'đúng' : 'sai'}${nCorr ? ' · ' + nCorr + ' đính chính' : ''}${other ? ' · ' + other + ' thay đổi khác' : ''}${f.legacy ? ' · từ bản V4.0' : ''}${events.some(e => e.reconcile) ? ' · cần đối soát' : ''}</td></tr>`; });
-    el.innerHTML = `<p class="v4note" id="v4lgerr" ${logErr ? '' : 'hidden'}>${esc(logErr)}</p><p class="v4note">Nhật ký trực tiếp Kho ${cur.k} (bộ chọn A2) trên máy này: chỉ ghi dự báo trước khi có kết quả; khóa (kho, mã đích, chiến lược, phiên bản) nên hai tab không ghi trùng. ${n ? `Chấm theo lần đầu ${h1}/${n} (${pct(h1, n)}); theo nhãn hiệu lực ${hE}/${n}.` : 'Chưa có lượt đã chấm.'} Mỗi lần kết quả đổi là một sự kiện đính chính riêng; dự báo gốc không bị sửa. Luồng thử nghiệm xem ở thẻ Thử nghiệm. Kết quả hồi cứu nằm ở Phòng kiểm thử.</p>
-<div class="v4tw"><table class="v4t"><thead><tr><th>Mã đích</th><th>Ghi lúc (UTC)</th><th>Phương pháp</th><th>Điểm Tài</th><th>Nghiêng</th><th>Chấm lần đầu</th><th>Nhãn hiệu lực</th><th>Ghi chú</th></tr></thead><tbody>${rowsH || '<tr><td colspan="8">Chưa có dự báo ghi trước.</td></tr>'}</tbody></table></div>`;
+      if (rowsH.length < 60000) rowsH += `<tr><td>#${f.target}</td><td>${esc(String(f.created_at_utc || '').replace('T', ' ').slice(0, 19))}</td><td>${esc(f.sub_model || f.selected || '–')}</td><td>${f.p_tai == null ? '–' : f4(f.p_tai)}</td><td>${esc(f.predicted_side)}</td><td>${head ? sideTxt(head.first) : 'chờ'}</td><td>${head ? sideTxt(head.label) : 'chờ'}</td><td>${ok1 == null ? '–' : ok1 ? 'đúng' : 'sai'}${nCorr ? ' · ' + nCorr + ' đính chính' : ''}${other ? ' · ' + other + ' thay đổi khác' : ''}${f.legacy ? ' · bản V4.0' : ''}${events.some(e => e.reconcile) ? ' · cần đối soát' : ''}</td></tr>`; });
+    el.innerHTML = `<p class="v4note" id="v4lgerr" ${logErr ? '' : 'hidden'}>${esc(logErr)}</p><p class="v4note">Nhật ký trực tiếp Kho ${k0} (bộ chọn A2) trên máy này – chỉ ghi dự báo trước lúc kết quả được NHẬP vào app (không chứng minh được trước giờ công bố ngoài app). Mỗi phiên bản được chấm riêng, không gộp:<br>${sumTxt}<br>"Lần đầu" chỉ theo kết quả nhập lần đầu; "hiệu lực" theo nhãn hiện tại (thu hồi thì tạm loại). Mỗi lần kết quả đổi là một sự kiện đính chính riêng; dự báo gốc không bị sửa.</p>
+<div class="v4tw"><table class="v4t"><thead><tr><th>Mã đích</th><th>Ghi lúc (UTC)</th><th>Phương pháp</th><th>Điểm Tài</th><th>Nghiêng</th><th>Chấm lần đầu</th><th>Nhãn hiệu lực</th><th>Ghi chú</th></tr></thead><tbody>${rowsH || '<tr><td colspan="8">Chưa có dữ liệu cho bộ lọc này.</td></tr>'}</tbody></table></div>`;
   }
+  $('#v4lgv') && $('#v4lgv').addEventListener('change', drawLog);
+  // CSV tổng hợp theo bộ lọc (cùng hàm tổng hợp với giao diện)
+  $('#v4lgs') && $('#v4lgs').addEventListener('click', async () => {
+    const k0 = cur.k, H = await L4.history(k0), last = cur.rows.length ? cur.rows[cur.rows.length - 1][0] : null, N = window.V4Sum.norm, rowsOut = [['kho', 'chien_luoc', 'model_version', 'config_id', 'ban_cu', 'loai_nhan', 'co_nhan', 'chon_phia', 'dung', 'ty_le', 'do_phu', 'brier', 'so_diem', 'cho', 'thieu', 'thu_hoi', 'xung_dot', 'cach_ly'].join(',')];
+    const groups = new Map(); H.forEach(x => { const n = N(x); const key = [n.strategy, n.model_version, n.config_id, n.legacy].join('|'); if (!groups.has(key)) groups.set(key, n); });
+    for (const n of groups.values()) for (const lb of ['first', 'effective']) {
+      const S = window.V4Sum.summarize(H, { kho: k0, strategy: n.strategy, model_version: n.model_version, config_id: n.config_id, includeLegacy: n.legacy, label: lb, lastId: last });
+      const S2 = S;
+      rowsOut.push([k0, n.strategy, n.model_version, n.config_id, n.legacy ? 1 : 0, lb === 'first' ? 'lan_dau' : 'hieu_luc', S2.N, S2.decided, S2.hits, S2.acc == null ? '' : S2.acc.toFixed(6), S2.coverage == null ? '' : S2.coverage.toFixed(6), S2.brier == null ? '' : S2.brier.toFixed(6), S2.nProb, S2.pending, S2.missing, S2.withdrawn, S2.conflicts, S2.quarantined].map(csv).join(','));
+    }
+    download('V4.2.1-tong-hop-kho' + k0 + '.csv', '\ufeff' + rowsOut.join('\n'), 'text/csv');
+  });
   $('#v4lgx').addEventListener('click', async () => {
-    const H = await L4.history(cur.k), C1s = ['fk', 'strategy', 'sub_model', 'mode', 'kho', 'target', 'created_at_utc', 'last_observed_id', 'data_revision', 'config_id', 'model_version', 'L', 'K', 'p_tai', 'predicted_side', 'w', 'a', 'b', 'agree', 'n_dis', 'reason', 'legacy'];
+    const H = await L4.history(cur.k), C1s = ['fk', 'strategy', 'sub_model', 'mode', 'kho', 'target', 'created_at_utc', 'last_observed_id', 'data_revision', 'config_id', 'model_version', 'L', 'K', 'p_tai', 'predicted_side', 'w', 'a', 'b', 'agree', 'n_dis', 'reason', 'legacy', 'app_build', 'src_seq', 'time_status'];
     const L = [[...C1s, 'cham_lan_dau', 'nhan_hieu_luc', 'dung_lan_dau', 'dung_hieu_luc', 'so_dinh_chinh', 'lich_su_su_kien'].join(',')];
     H.forEach(({ f, head, events }) => { const s = C0.sideOf(f.p_tai), d = s === 0 || s === 1;
       L.push([...C1s.map(c => f[c]), head ? sideTxt(head.first) : '', head ? sideTxt(head.label) : '', head && d && head.first != null ? (s === head.first ? 1 : 0) : '', head && d && head.label != null ? (s === head.label ? 1 : 0) : '', events.filter(e => e.type === 'correction').length,
@@ -394,6 +517,7 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
     const rows = all.map(([p, d]) => [p, d[0], d[1], d[2]]), rev = C0.revision(rows), sig = k + ':' + rev;
     cur.all = all; if (sig === lastSig) return; lastSig = sig;
     const kChanged = k !== cur.k; cur = { k, rows, rev, all };
+    reconcile(k, rows, rev); // V4.2.1: chấm/đính chính không phụ thuộc worker, số dòng hay công tắc thử nghiệm
     const id = ++gen; clearTimeout(timer);
     if (res && (res.kho !== k || res.revision !== rev)) res = null; // xóa kết quả cũ khỏi màn hình ngay
     drawOverview(); if (kChanged) { nb = null; $('#v4nbout').hidden = true; nbStatus(''); nbGen++; }
@@ -425,9 +549,9 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
         say(`Kho ${k} · Phiên tới #${d.target} · ${d.sel && d.sel.status === 'ok' ? 'đã tính xong' : 'không đủ dữ liệu cho bộ chọn'}${d.ml_missing && d.ml_missing.length ? ' · ' + d.ml_missing.length + ' khối RF/XGB thiếu (một lớp)' : ''}`);
         lastDiag = diagText(d); const dg = $('#v4diag'); if (dg) dg.textContent = lastDiag;
         drawOverview(); if (tab === 'rk') drawRank(); if (tab === 'ex') drawPar();
-        journal(k, rows, d).then(() => { if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar(); if (window.drawKC34) window.drawKC34(); if (window.v3SigRefresh) window.v3SigRefresh(); }).catch(() => {}); };
+        journal(k, rows, d).then(afterLog).catch(() => {}); };
       w.addEventListener('message', on);
-      w.postMessage({ id: reqId, type: 'predict', kho: k, revision: rev, request_id: reqId, rows, cfg: cfgOf(k), code: CODE_VER, cache, mlcache: mlc, rstate });
+      w.postMessage({ id: reqId, type: 'predict', kho: k, revision: rev, request_id: reqId, rows, cfg: cfgOf(k), code: CODE_VER, cache, mlcache: mlc, rstate, e2: window.V43_E2 && window.V43_E2.kho[k] ? { id: window.V43_E2.id, min_n: window.V43_E2.min_n, th: window.V43_E2.kho[k] } : null });
     };
     timer = setTimeout(start, 500);
   }
@@ -441,6 +565,6 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
     else why = 'không có phiên mới';
     return `Kho ${d.kho} · lần tính gần nhất: ${sec(d.seconds)} · ${why} · tìm mẫu: dùng lại ${vi(d.reused || 0)}/${vi(tot)}, tính mới ${vi(d.computed || 0)} (${sec(g.smSecs)}) · RF/XGB: học mới ${vi(g.mlNew || 0)}/${vi(g.mlTot || 0)} khối (${sec(g.mlSecs)}) · bộ chọn: ${d.resumed_from > 1 ? 'chạy nối tiếp từ mục tiêu ' + vi(d.resumed_from) : 'chạy lại từ đầu'} (${sec(d.replay_seconds)})`;
   }
-  window.__v4 = () => ({ gen, lastSig, res, cur: { k: cur.k, n: cur.rows.length, rev: cur.rev }, lastBT, mySeq, logErr, lastDiag });
+  window.__v4 = () => ({ gen, lastSig, res, cur: { k: cur.k, n: cur.rows.length, rev: cur.rev }, lastBT, mySeq, logErr, lastDiag, known: Object.assign({}, known), drain: k => Q[k] || Promise.resolve() });
   return update;
 })();
