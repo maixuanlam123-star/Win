@@ -35,7 +35,7 @@ window.v4Update = (() => {
       }
       // RF/XGB: lịch cố định (mốc 400, bước 200); cache riêng V4.2, độc lập cache V3
       var mc = new Map(Object.entries(d.mlcache || {})), mlAdd = {};
-      var ml = C.mlPredictions(st, d.kho, { get: function (k) { return mc.get(k); }, set: function (k, v) { mc.set(k, v); mlAdd[k] = v; } }, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); }, cfg);
+      var ml = C.mlPredictions(st, d.kho, { get: function (k) { return mc.get(k); }, set: function (k, v) { mc.set(k, v); mlAdd[k] = v; postMessage({ id: d.id, type: 'mlsave', key: k, v: v }); } }, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); }, cfg);
       // V4.2 tăng tốc: chạy tuần tự NỐI TIẾP. Các mục tiêu đã biết nhãn (t ≤ n−1) chỉ phụ thuộc phần dữ liệu trước nó,
       // nên giữ trạng thái (lịch sử bộ chọn, luồng song song, đếm trạng thái, cửa sổ 1.000) và chỉ chạy thêm các mục tiêu mới.
       // Mục tiêu đang chờ (t = n) chạy trên bản sao, không làm đổi trạng thái giữ lại. Dữ liệu cũ bị sửa → chạy lại từ đầu.
@@ -147,7 +147,7 @@ window.v4Update = (() => {
   }
   const SRC = 'var V3F=(' + V3Factory.toString() + ');var V4F=(' + V4Factory.toString() + ');(' + workerMain.toString() + ')(V4F(V3F));';
   const mkWorker = () => new Worker(URL.createObjectURL(new Blob([SRC], { type: 'text/javascript' })));
-  let wP = null, wJ = null; const rHave = new Set(); // kho nào worker hiện tại đã giữ trạng thái chạy nối tiếp
+  let wP = null, wJ = null, busyK = null, again = false; const rHave = new Set(); // kho nào worker hiện tại đã giữ trạng thái chạy nối tiếp
 
   /* ---------- trạng thái giao diện ---------- */
   let gen = 0, cur = { k: 1, rows: [], rev: '' }, res = null, busy = false, timer = null, lastSig = '', tab = 'ov', rkWin = 600, mySeq = 0, logErr = '';
@@ -404,19 +404,23 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
     const target = rows[rows.length - 1][0] + 1;
     const start = async () => {
       if (id !== gen) return;
-      if (busy && wP) { wP.terminate(); wP = null; } // hủy yêu cầu cũ
+      // Đang tính cùng kho: KHÔNG hủy (trước đây hủy làm mất công RF/XGB khi phiên mới về liên tục) – tính xong sẽ tính tiếp phần mới.
+      if (busy && wP) { if (busyK === k) { again = true; return; } wP.terminate(); wP = null; busy = false; } // đổi kho: hủy yêu cầu cũ
       if (!wP) { wP = mkWorker(); rHave.clear(); }
       const cache = await L4.get('cache', 'k' + k), mlc = await mlCacheGet(k), rstate = rHave.has(k) ? null : await L4.get('cache', 'r' + k); if (id !== gen) return;
-      const w = wP; busy = true; const reqId = 'p' + id;
+      if (busy && wP && busyK === k) { again = true; return; }
+      const first = !rstate && !rHave.has(k);
+      const w = wP; busy = true; busyK = k; again = false; const reqId = 'p' + id;
       const on = e => { const d = e.data; if (d.id !== reqId) return;
-        if (id !== gen) { if (d.type === 'predict' || d.type === 'error') w.removeEventListener('message', on); return; } // phản hồi đến muộn: bỏ
-        if (d.type === 'progress') { say(`Kho ${k} · Đang tính lại… ${d.stage} ${vi(d.done)}/${vi(d.total)}`); return; }
+        if (d.type === 'progress') { if (id === gen || again) say(`Kho ${k} · Đang tính lại… ${d.stage} ${vi(d.done)}/${vi(d.total)}${first ? ' · lần đầu trên máy này, phần đã tính được lưu lại' : ''}`); return; }
         if (d.type === 'checkpoint') { L4.put('cache', 'k' + k, d.cache); return; }
-        w.removeEventListener('message', on); busy = false;
+        if (d.type === 'mlsave') { L4.put('mlcache', d.key, d.v); return; } // lưu từng khối RF/XGB ngay khi học xong
+        w.removeEventListener('message', on); busy = false; busyK = null;
+        if (d.type === 'predict') { // bộ nhớ đệm luôn đúng cho chính dữ liệu đã tính → lưu kể cả khi dữ liệu vừa đổi
+          L4.put('cache', 'k' + k, d.cache); if (d.rstate) L4.put('cache', 'r' + k, d.rstate); rHave.add(k); }
+        if (again || id !== gen) { const a = again; again = false; if (a) { lastSig = ''; update(cur.k, cur.all); } return; } // có phiên mới trong lúc tính: tính tiếp phần mới (nhanh)
         if (d.type === 'error') { lastSig = ''; say('Chưa tính được V4 · ' + d.err + ' · bấm Tính lại.'); setSum('lỗi – bấm Tính lại'); return; }
         if (d.kho !== cur.k || d.revision !== cur.rev || d.request_id !== reqId || d.target !== target) { say('Kết quả V4 không khớp kho/dữ liệu – đã bỏ, đang tính lại.'); lastSig = ''; update(cur.k, cur.all); return; }
-        L4.put('cache', 'k' + k, d.cache); for (const [key, v] of Object.entries(d.mlAdd || {})) L4.put('mlcache', key, v);
-        if (d.rstate) L4.put('cache', 'r' + k, d.rstate); rHave.add(k);
         delete d.cache; delete d.mlAdd; delete d.rstate; res = d;
         say(`Kho ${k} · Phiên tới #${d.target} · ${d.sel && d.sel.status === 'ok' ? 'đã tính xong' : 'không đủ dữ liệu cho bộ chọn'}${d.ml_missing && d.ml_missing.length ? ' · ' + d.ml_missing.length + ' khối RF/XGB thiếu (một lớp)' : ''}`);
         drawOverview(); if (tab === 'rk') drawRank(); if (tab === 'ex') drawPar();
