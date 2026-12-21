@@ -34,8 +34,8 @@ window.v4Update = (() => {
         if (done % 1500 === 0) postMessage({ id: d.id, type: 'checkpoint', cache: { code: d.code, rows: rows, sm: sm } });
       }
       // RF/XGB: lịch cố định (mốc 400, bước 200); cache riêng V4.2, độc lập cache V3
-      var mc = new Map(Object.entries(d.mlcache || {})), mlAdd = {};
-      var ml = C.mlPredictions(st, d.kho, { get: function (k) { return mc.get(k); }, set: function (k, v) { mc.set(k, v); mlAdd[k] = v; postMessage({ id: d.id, type: 'mlsave', key: k, v: v }); } }, function (a, b) { postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); }, cfg);
+      var mc = new Map(Object.entries(d.mlcache || {})), mlAdd = {}, mlTot = 0, tSM = Date.now() - t0, tML0 = Date.now();
+      var ml = C.mlPredictions(st, d.kho, { get: function (k) { return mc.get(k); }, set: function (k, v) { mc.set(k, v); mlAdd[k] = v; postMessage({ id: d.id, type: 'mlsave', key: k, v: v }); } }, function (a, b) { mlTot = b; postMessage({ id: d.id, type: 'progress', stage: 'RF/XGB (khối 200 dòng)', done: a, total: b }); }, cfg);
       // V4.2 tăng tốc: chạy tuần tự NỐI TIẾP. Các mục tiêu đã biết nhãn (t ≤ n−1) chỉ phụ thuộc phần dữ liệu trước nó,
       // nên giữ trạng thái (lịch sử bộ chọn, luồng song song, đếm trạng thái, cửa sổ 1.000) và chỉ chạy thêm các mục tiêu mới.
       // Mục tiêu đang chờ (t = n) chạy trên bản sao, không làm đổi trạng thái giữ lại. Dữ liệu cũ bị sửa → chạy lại từ đầu.
@@ -44,7 +44,7 @@ window.v4Update = (() => {
       var R = RS[d.kho]; RS[d.kho] = null;
       if (!okR(R)) { R = null; var S = d.rstate; if (okR(S)) { var rn = C.makeRunner(cfg); rn.restore(S.runner); R = { key: S.key, n0: S.n0, rev0: S.rev0, hist: S.hist, current: S.current, runner: rn, states: S.states, win: S.win, saved: S.n0 }; } }
       if (!R) R = { key: d.code, n0: 1, rev0: null, hist: [], current: null, runner: C.makeRunner(cfg), states: {}, win: [], saved: 0 };
-      var resumedFrom = R.n0, tR = Date.now();
+      var tML = (Date.now() - tML0) / 1000, resumedFrom = R.n0, tR = Date.now();
       var out = C.replay(st, d.kho, cfg, ml, { from: R.n0, to: n - 1, hist: R.hist, current: R.current, predictFn: pf,
         onRow: function (r) {
           R.states[r.state] = (R.states[r.state] || 0) + 1;
@@ -78,7 +78,7 @@ window.v4Update = (() => {
       if (lastOut) { strat = { agree: lastOut._agree, n_dis: lastOut._ndis, switches: runner.state().switches }; ['B3', 'B7', 'C1', 'C6'].forEach(function (k) { var v = lastOut[k]; strat[k] = { p: v.p, id: v.id || null, w: v.w == null ? null : v.w, warmup: !!v.warmup, reason: v.reason || null }; }); }
       postMessage({ id: d.id, type: 'predict', kho: d.kho, revision: d.revision, request_id: d.request_id, target: latest.target, last_id: rows[n - 1][0],
         status: last.state, sel: last.sel, models: models, v3: last.v3, base: last.base, states: states, win: win, strat: strat, ml_reason: ml.reason || null, ml_from: ml.from, ml_missing: ml.missing || [],
-        reused: reused, computed: todo, seconds: (Date.now() - t0) / 1000, cache: { code: d.code, rows: rows, sm: sm }, mlAdd: mlAdd, rstate: rstate, resumed_from: resumedFrom, replay_seconds: replaySecs });
+        reused: reused, computed: todo, diag: { fd: fd, fdId: cache && fd < cache.rows.length && fd < n ? rows[fd][0] : null, hadCache: !!cache, cacheRows: cache ? cache.rows.length : 0, smSecs: tSM / 1000, mlTot: mlTot, mlNew: Object.keys(mlAdd).length, mlSecs: tML }, seconds: (Date.now() - t0) / 1000, cache: { code: d.code, rows: rows, sm: sm }, mlAdd: mlAdd, rstate: rstate, resumed_from: resumedFrom, replay_seconds: replaySecs });
     }
     function neighbors(d) {
       var M = mem[d.kho]; if (!M || M.revision !== d.revision) throw new Error('Dữ liệu đã đổi, đang tính lại – thử lại sau giây lát.');
@@ -150,7 +150,7 @@ window.v4Update = (() => {
   let wP = null, wJ = null, busyK = null, again = false; const rHave = new Set(); // kho nào worker hiện tại đã giữ trạng thái chạy nối tiếp
 
   /* ---------- trạng thái giao diện ---------- */
-  let gen = 0, cur = { k: 1, rows: [], rev: '' }, res = null, busy = false, timer = null, lastSig = '', tab = 'ov', rkWin = 600, mySeq = 0, logErr = '';
+  let lastDiag = '', gen = 0, cur = { k: 1, rows: [], rev: '' }, res = null, busy = false, timer = null, lastSig = '', tab = 'ov', rkWin = 600, mySeq = 0, logErr = '';
   const setSum = h => { const el = document.getElementById('tsum-v4'); if (el) el.innerHTML = h; };
   const stateEl = $('#v4state'); function say(t) { stateEl.textContent = t; }
   L4.onBlocked(() => { logErr = 'Nhật ký V4 đang chờ nâng cấp: hãy đóng các tab app cũ rồi tải lại.'; drawLogBanner(); });
@@ -423,6 +423,7 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
         if (d.kho !== cur.k || d.revision !== cur.rev || d.request_id !== reqId || d.target !== target) { say('Kết quả V4 không khớp kho/dữ liệu – đã bỏ, đang tính lại.'); lastSig = ''; update(cur.k, cur.all); return; }
         delete d.cache; delete d.mlAdd; delete d.rstate; res = d;
         say(`Kho ${k} · Phiên tới #${d.target} · ${d.sel && d.sel.status === 'ok' ? 'đã tính xong' : 'không đủ dữ liệu cho bộ chọn'}${d.ml_missing && d.ml_missing.length ? ' · ' + d.ml_missing.length + ' khối RF/XGB thiếu (một lớp)' : ''}`);
+        lastDiag = diagText(d); const dg = $('#v4diag'); if (dg) dg.textContent = lastDiag;
         drawOverview(); if (tab === 'rk') drawRank(); if (tab === 'ex') drawPar();
         journal(k, rows, d).then(() => { if (tab === 'lg') drawLog(); if (tab === 'ex') drawPar(); if (window.drawKC34) window.drawKC34(); if (window.v3SigRefresh) window.v3SigRefresh(); }).catch(() => {}); };
       w.addEventListener('message', on);
@@ -430,6 +431,16 @@ ${r('A2', res.sel && res.sel.status === 'ok' ? res.sel.p : null, 'mặc định'
     };
     timer = setTimeout(start, 500);
   }
-  window.__v4 = () => ({ gen, lastSig, res, cur: { k: cur.k, n: cur.rows.length, rev: cur.rev }, lastBT, mySeq, logErr });
+  // Vì sao lần tính này nhanh/chậm: dùng lại bao nhiêu, tính mới bao nhiêu, tính lại từ phiên nào
+  function diagText(d) {
+    const g = d.diag || {}, sec = x => (x == null ? 0 : x).toFixed(1).replace('.', ',') + ' s', tot = (d.reused || 0) + (d.computed || 0);
+    let why;
+    if (!g.hadCache) why = 'chưa có bộ nhớ đệm trên máy này → tính toàn bộ';
+    else if (g.fdId != null) why = `dữ liệu cũ thay đổi từ phiên #${g.fdId} (thêm/sửa/xóa dòng giữa kho) → tính lại từ đó`;
+    else if (d.computed) why = `có ${vi(d.computed)} phiên mới`;
+    else why = 'không có phiên mới';
+    return `Kho ${d.kho} · lần tính gần nhất: ${sec(d.seconds)} · ${why} · tìm mẫu: dùng lại ${vi(d.reused || 0)}/${vi(tot)}, tính mới ${vi(d.computed || 0)} (${sec(g.smSecs)}) · RF/XGB: học mới ${vi(g.mlNew || 0)}/${vi(g.mlTot || 0)} khối (${sec(g.mlSecs)}) · bộ chọn: ${d.resumed_from > 1 ? 'chạy nối tiếp từ mục tiêu ' + vi(d.resumed_from) : 'chạy lại từ đầu'} (${sec(d.replay_seconds)})`;
+  }
+  window.__v4 = () => ({ gen, lastSig, res, cur: { k: cur.k, n: cur.rows.length, rev: cur.rev }, lastBT, mySeq, logErr, lastDiag });
   return update;
 })();
